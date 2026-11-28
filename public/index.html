@@ -457,7 +457,7 @@ body:not(.view-punch-on) .foot b{color:var(--ink)}
 :root{--page:#0b0420;--bg:#0b0420;--sand:#0b0420;--cream:#1c0a40;--raised:#1c0a40;--soft:#2a1160;--ink:#ffffff;--muted:#c7b4f5;--line:#4a2397;--line2:#ff2e93;--orange:#ff2e93;--orange-d:#a3166a;--yellow:#ffd166;--ink-d:#ffffff;--navy:#2de2e6;--navy-d:#0b0420;--accent:#ff2e93;--accent-soft:#3a1470;--ok:#3df0a5;--ok-soft:rgba(61,240,165,.16);--warn:#ff6b6b;--warn-soft:rgba(255,107,107,.16);--display:'Anton','Impact','Arial Narrow Bold',sans-serif;--bubble:'Anton','Impact',sans-serif;color-scheme:dark}
 html,body{background:#0b0420;color:#fff}
 .sheet,.sheet *{color:var(--sheet-ink)}
-.crew,.d-buoy,.d-ball,.d-star,.d-gull,.d-fish,.d-shell,.sdec,.pairart,.cta-art,.mascot-wrap,.cloud,.bubbles{display:none!important}
+.d-buoy,.d-ball,.d-star,.d-gull,.d-fish,.d-shell,.sdec,.pairart,.cta-art,.mascot-wrap,.cloud,.bubbles{display:none!important}
 .howgrid{grid-template-columns:1fr}
 h2,.step h3,.ptab,.dh,.banner .rn,.tile b,.hero-word,.plate,.signs .mode span,.tp-time{font-family:var(--display);font-weight:400;letter-spacing:.03em}
 /* hero scene */
@@ -548,6 +548,19 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 @media (prefers-reduced-motion:reduce){.sun{animation:none}}
 .cta .cta-txt p{color:#fff!important;text-shadow:0 2px 0 rgba(90,10,110,.6)}.cta .cta-txt b{color:#ffeb99!important}
 .beach{min-height:0;padding-bottom:30px}
+
+/* walking mascots */
+.beach>.crew{display:block!important;position:absolute;left:0;right:0;bottom:92px;height:clamp(100px,13vw,150px);margin:0;z-index:2;pointer-events:none;overflow:hidden}
+.beach>.crew .pal{position:absolute;bottom:0;width:clamp(70px,9vw,115px);animation:none;filter:drop-shadow(0 0 12px rgba(255,46,147,.8))}
+.beach>.crew .pal svg{animation:step .5s ease-in-out infinite}
+.beach>.crew .pal-a{left:0;animation:walkA 18s linear infinite}
+.beach>.crew .pal-b{left:0;animation:walkB 22s linear infinite;animation-delay:-9s}
+@keyframes walkA{0%{transform:translateX(-12vw) scaleX(1)}49%{transform:translateX(100vw) scaleX(1)}50%{transform:translateX(100vw) scaleX(-1)}99%{transform:translateX(-12vw) scaleX(-1)}100%{transform:translateX(-12vw) scaleX(1)}}
+@keyframes walkB{0%{transform:translateX(100vw) scaleX(-1)}49%{transform:translateX(-12vw) scaleX(-1)}50%{transform:translateX(-12vw) scaleX(1)}99%{transform:translateX(100vw) scaleX(1)}100%{transform:translateX(100vw) scaleX(-1)}}
+@keyframes step{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-9px) rotate(3deg)}}
+.beach>.crew .pal.hi svg{animation:hello .9s ease-out 1}
+.pal-a .crew-svg [fill="#FFE233"]{fill:#ffd166}
+@media (prefers-reduced-motion:reduce){.beach>.crew .pal,.beach>.crew .pal svg{animation:none!important}.beach>.crew .pal-a{left:12%}.beach>.crew .pal-b{left:72%}}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
@@ -602,10 +615,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
         <div class="decor d-shell s1" aria-hidden="true"><svg viewBox="0 0 60 50"><path d="M30 4C10 6 2 26 6 44H54C58 26 50 6 30 4Z" fill="#ffd6c9" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/><path d="M30 4V44M30 4C20 14 16 28 16 44M30 4C40 14 44 28 44 44" fill="none" stroke="#e8795f" stroke-width="3"/></svg></div>
         <div class="decor d-shell s2" aria-hidden="true"><svg viewBox="0 0 60 50"><path d="M30 4C10 6 2 26 6 44H54C58 26 50 6 30 4Z" fill="#fff0b3" stroke="#1b1b1b" stroke-width="3.5" stroke-linejoin="round"/><path d="M30 4V44M30 4C20 14 16 28 16 44M30 4C40 14 44 28 44 44" fill="none" stroke="#e0a82e" stroke-width="3"/></svg></div>
         <div class="bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="beach-in">
-          <div class="clk" id="clk" aria-hidden="true"></div>
-          <div class="logo">
-            <div class="crew" aria-hidden="true"><div class="pal pal-a"><svg class="crew-svg" viewBox="0 0 220 250" aria-hidden="true"><g stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+        <div class="crew" aria-hidden="true"><div class="pal pal-a"><svg class="crew-svg" viewBox="0 0 220 250" aria-hidden="true"><g stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
 <g class="arm-l"><path d="M40 150C18 160 10 178 16 194" fill="none" stroke-width="9"/><circle cx="16" cy="196" r="9" fill="#FFE233"/></g>
 <circle cx="62" cy="48" r="22" fill="#F28A1E"/><circle cx="158" cy="48" r="22" fill="#F28A1E"/>
 <path d="M82 214l-8 20h28l-2-20M138 214l8 20h-28l2-20" fill="#1b1b1b"/>
@@ -627,6 +637,9 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
 <circle cx="110" cy="52" r="9" fill="#fff"/>
 <g class="arm-r"><path d="M178 158C202 148 212 126 204 106" fill="none" stroke-width="9"/><circle cx="204" cy="102" r="10" fill="#FFB3A1"/><path d="M198 94l-4-8M204 92v-9M211 94l4-8" fill="none" stroke-width="4"/></g></g></svg></div></div>
+        <div class="beach-in">
+          <div class="clk" id="clk" aria-hidden="true"></div>
+          <div class="logo">
             <h1 class="hero-word split" id="heroWord">DARTIME</h1>
             <div class="plate">OJT ATTENDANCE MANAGEMENT SYSTEM</div>
           </div>
@@ -635,7 +648,6 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
             <button class="mode" type="button" data-m="lo" aria-pressed="false"><span>Lunch out</span><small>leaving for lunch</small></button>
             <button class="mode" type="button" data-m="li" aria-pressed="false"><span>Lunch in</span><small>back from lunch</small></button>
             <button class="mode" type="button" data-m="out" aria-pressed="false"><span>Time out</span><small>end of the day</small></button>
-            <button class="mode" type="button" data-m="auto" aria-pressed="true"><span>Auto</span><small>next step for me</small></button>
           </div>
           <div class="modehint" id="modeHint"></div>
           <div class="timepill" id="clock" role="timer" aria-label="Current time in the Philippines">
@@ -694,7 +706,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
         <h2 class="dh center"><span class="k">HOW TO </span><span class="o">PUNCH</span></h2>
         <div class="howgrid">
           <div class="steps">
-            <div class="step"><h3>1. CHOOSE A SIGN</h3><p>Tap Time in, Lunch out, Lunch in or Time out. Not sure? Auto picks the next step for you.</p></div>
+            <div class="step"><h3>1. CHOOSE A SIGN</h3><p>Tap Time in, Lunch out, Lunch in or Time out. Skip it and the next step is picked for you.</p></div>
             <div class="step"><h3>2. START THE CAMERA</h3><p>Press Start camera and allow access. Use the office tablet if your admin set one up.</p></div>
             <div class="step"><h3>3. LOOK AT THE CAMERA</h3><p>Hold still for a moment. No account and no password. DARTime knows who you are.</p></div>
             <div class="step"><h3>4. CHECK YOUR NAME</h3><p>Your name and what was recorded show on screen. Then you are done.</p></div>
@@ -1084,9 +1096,9 @@ function pickSlot(d) {
   return {slot:mode};
 }
 function renderModes() {
-  if ($('modeNow')) $('modeNow').textContent = mode === 'auto' ? 'Recording: the next step, chosen for you' : 'Recording: ' + SLOTS[mode][0];
+  if ($('modeNow')) $('modeNow').textContent = mode === 'auto' ? 'Pick a sign above, or just look at the camera and the next step is recorded' : 'Recording: ' + SLOTS[mode][0];
   document.querySelectorAll('#modes .mode').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode ? 'true' : 'false'));
-  $('modeHint').textContent = mode === 'auto' ? 'Auto picks the next step for each student: Time in, Lunch out, Lunch in, then Time out.' : 'Everyone recognized now will be recorded as ' + SLOTS[mode][0] + '. Choose Auto to go back.';
+  $('modeHint').textContent = mode === 'auto' ? '' : 'Everyone recognized now will be recorded as ' + SLOTS[mode][0] + '. Tap the same sign again to go back.';
 }
 function dayStatus(d) {
   if (!d || !d.in) return ['Not in', ''];
@@ -1758,7 +1770,7 @@ async function init() {
   $('lockBtn').onclick = () => { if (isAdmin) doLogout(); else askLogin(); };
 
   $('camStart').onclick = startCamera; $('camStop').onclick = stopCamera;
-  document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = b.dataset.m; fx.pick(b); renderModes(); cam.cand = null; $('confirmBtn').hidden = true; if (window.goScene) setTimeout(() => window.goScene(2), 450); }; });
+  document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = (mode === b.dataset.m) ? 'auto' : b.dataset.m; fx.pick(b); renderModes(); cam.cand = null; $('confirmBtn').hidden = true; if (window.goScene) setTimeout(() => window.goScene(2), 450); }; });
   renderModes();
   $('confirmBtn').onclick = () => { const id = $('confirmBtn').dataset.sid; $('confirmBtn').hidden = true; if (id) punchFor(id, false, cam.lastDesc); };
   $('manBtn').onclick = () => { const id = $('manSel').value; if (id) punchFor(id, true); };
