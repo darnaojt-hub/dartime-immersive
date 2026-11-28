@@ -1,0 +1,9 @@
+{
+  "name": "dartime",
+  "version": "2.0.0",
+  "description": "DARTime - OJT Attendance Management System (DAR Batangas)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "pg": "^8.11.3" }
+}
