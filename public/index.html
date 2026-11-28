@@ -561,6 +561,27 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 .beach>.crew .pal.hi svg{animation:hello .9s ease-out 1}
 .pal-a .crew-svg [fill="#FFE233"]{fill:#ffd166}
 @media (prefers-reduced-motion:reduce){.beach>.crew .pal,.beach>.crew .pal svg{animation:none!important}.beach>.crew .pal-a{left:12%}.beach>.crew .pal-b{left:72%}}
+
+/* neon mascots */
+.crew-svg [stroke="#1b1b1b"],.crew-svg g[stroke="#1b1b1b"]{stroke:#2a0a5e}
+.pal-a .crew-svg circle[fill="#FFE233"]{fill:#ff5fa2}.pal-a .crew-svg circle[fill="#F28A1E"]{fill:#2de2e6}
+.pal-a .crew-svg [fill="#FFE233"]{fill:#ff5fa2!important}
+.pal-b .crew-svg path[fill="#FFB3A1"]{fill:#2de2e6}.pal-b .crew-svg circle[fill="#FFB3A1"]{fill:#2de2e6}
+.pal-b .crew-svg path[stroke="#E8795F"]{stroke:#7b2ff7}
+.pal-b .crew-svg path[fill="#FFF8DC"]{fill:#ffd1ec}
+.crew-svg .shades path[fill="#14062f"]{stroke:#2de2e6;stroke-width:4}
+.crew-svg circle[fill="#FF6B4A"]{fill:#ff2e93}
+.beach>.crew .pal{filter:drop-shadow(0 0 10px rgba(255,46,147,.85)) drop-shadow(0 0 4px rgba(45,226,230,.7))}
+/* punch signs live beside the camera */
+.pcopy .signs{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;max-width:none;width:100%;margin:6px 0 4px;padding:0}
+.pcopy .signs .mode{flex:none;transform:none;min-height:78px;padding:14px 30px 14px 16px;display:flex;flex-direction:column;justify-content:center}
+.pcopy .signs .mode::after{display:none}
+.pcopy .signs .mode:hover{transform:translateY(-3px) scale(1.03)}
+.pcopy .signs .mode span{font-size:clamp(20px,2.2vw,26px)}
+.pcopy .signs .mode small{font-size:12.5px}
+.pcopy .modehint{margin:0;border-radius:14px;padding:8px 14px}
+@media (max-width:1020px){.pcopy .signs{grid-template-columns:1fr 1fr}}
+@media (max-width:380px){.pcopy .signs{grid-template-columns:1fr}}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
@@ -623,7 +644,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <ellipse cx="82" cy="118" rx="22" ry="26" fill="#fff"/><ellipse cx="138" cy="118" rx="22" ry="26" fill="#fff"/>
 <circle cx="86" cy="122" r="11" fill="#1b1b1b" stroke="none"/><circle cx="134" cy="122" r="11" fill="#1b1b1b" stroke="none"/><circle cx="90" cy="117" r="4" fill="#fff" stroke="none"/><circle cx="138" cy="117" r="4" fill="#fff" stroke="none"/>
 <circle cx="54" cy="150" r="10" fill="#FF6B4A" stroke="none"/><circle cx="166" cy="150" r="10" fill="#FF6B4A" stroke="none"/>
-<path d="M72 160c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M94 182c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/>
+<g class="shades"><path d="M54 102h52v32q0 12-14 12H68q-14 0-14-14z" fill="#14062f"/><path d="M114 102h52v30q0 14-14 14h-24q-14 0-14-12z" fill="#14062f"/><path d="M106 112h8" fill="none"/><path d="M62 110l14-4M122 110l14-4" stroke="#2de2e6" stroke-width="4" fill="none"/></g><path d="M72 160c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M94 182c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/>
 <path d="M110 70V90M110 90L122 96" stroke-width="4" fill="none"/>
 <g class="arm-r"><path d="M180 148C204 138 214 116 206 96" fill="none" stroke-width="9"/><circle cx="206" cy="92" r="10" fill="#FFE233"/><path d="M200 84l-4-8M206 82v-9M213 84l4-8" fill="none" stroke-width="4"/></g></g></svg></div><div class="pal pal-b"><svg class="crew-svg" viewBox="0 0 220 250" aria-hidden="true"><g stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
 <g class="arm-l"><path d="M44 160C22 170 14 188 20 202" fill="none" stroke-width="9" stroke="#1b1b1b"/><circle cx="20" cy="204" r="9" fill="#FFB3A1"/></g>
@@ -634,7 +655,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <ellipse cx="84" cy="130" rx="20" ry="24" fill="#fff"/><ellipse cx="136" cy="130" rx="20" ry="24" fill="#fff"/>
 <circle cx="88" cy="134" r="10" fill="#1b1b1b" stroke="none"/><circle cx="132" cy="134" r="10" fill="#1b1b1b" stroke="none"/><circle cx="92" cy="129" r="3.5" fill="#fff" stroke="none"/><circle cx="136" cy="129" r="3.5" fill="#fff" stroke="none"/>
 <circle cx="60" cy="162" r="9" fill="#FF6B4A" stroke="none" opacity=".8"/><circle cx="160" cy="162" r="9" fill="#FF6B4A" stroke="none" opacity=".8"/>
-<path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
+<g class="shades"><path d="M58 112h50v34q0 12-14 12H72q-14 0-14-14z" fill="#14062f"/><path d="M112 112h50v32q0 14-14 14h-22q-14 0-14-12z" fill="#14062f"/><path d="M66 120l14-4M120 120l14-4" stroke="#2de2e6" stroke-width="4" fill="none"/></g><path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
 <circle cx="110" cy="52" r="9" fill="#fff"/>
 <g class="arm-r"><path d="M178 158C202 148 212 126 204 106" fill="none" stroke-width="9"/><circle cx="204" cy="102" r="10" fill="#FFB3A1"/><path d="M198 94l-4-8M204 92v-9M211 94l4-8" fill="none" stroke-width="4"/></g></g></svg></div></div>
         <div class="beach-in">
@@ -643,13 +664,6 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
             <h1 class="hero-word split" id="heroWord">DARTIME</h1>
             <div class="plate">OJT ATTENDANCE MANAGEMENT SYSTEM</div>
           </div>
-          <div class="modes signs" id="modes" role="group" aria-label="Punch type">
-            <button class="mode" type="button" data-m="in" aria-pressed="false"><span>Time in</span><small>morning arrival</small></button>
-            <button class="mode" type="button" data-m="lo" aria-pressed="false"><span>Lunch out</span><small>leaving for lunch</small></button>
-            <button class="mode" type="button" data-m="li" aria-pressed="false"><span>Lunch in</span><small>back from lunch</small></button>
-            <button class="mode" type="button" data-m="out" aria-pressed="false"><span>Time out</span><small>end of the day</small></button>
-          </div>
-          <div class="modehint" id="modeHint"></div>
           <div class="timepill" id="clock" role="timer" aria-label="Current time in the Philippines">
             <b id="greet">Welcome</b>
             <span class="tp-time"><span class="dg" id="dH"></span><span class="colon">:</span><span class="dg" id="dM1"></span><span class="dg" id="dM2"></span><span class="colon">:</span><span class="dg" id="dS1"></span><span class="dg" id="dS2"></span><span class="ap" id="dAP"></span></span>
@@ -665,9 +679,14 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
           <div class="pgrid">
             <div class="pcopy">
               <p class="lede" id="modeNow"></p>
-              <p class="lede">Look straight into the camera and hold still for a moment. Your name and what was recorded appear on screen, nothing else.</p>
-              <p class="lede dim">Wrong choice? Tap another sign above and look at the camera again.</p>
-              <div class="mascot-wrap"><svg class="mascot" viewBox="0 0 200 220" aria-hidden="true"><g stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><circle cx="52" cy="40" r="22" fill="#F28A1E"/><circle cx="148" cy="40" r="22" fill="#F28A1E"/><path d="M70 196l-8 18h26l-2-18M130 196l8 18h-26l2-18" fill="#1b1b1b"/><circle cx="100" cy="118" r="78" fill="#FFE233"/><path d="M26 138c-20 6-26 22-18 36M174 138c20 6 26 22 18 36" fill="none"/><ellipse cx="72" cy="104" rx="22" ry="26" fill="#fff"/><ellipse cx="128" cy="104" rx="22" ry="26" fill="#fff"/><circle cx="76" cy="108" r="11" fill="#1b1b1b" stroke="none"/><circle cx="124" cy="108" r="11" fill="#1b1b1b" stroke="none"/><circle cx="80" cy="103" r="4" fill="#fff" stroke="none"/><circle cx="128" cy="103" r="4" fill="#fff" stroke="none"/><circle cx="44" cy="136" r="10" fill="#FF6B4A" stroke="none"/><circle cx="156" cy="136" r="10" fill="#FF6B4A" stroke="none"/><path d="M62 146c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M84 168c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/></g></svg></div>
+              <div class="modes signs" id="modes" role="group" aria-label="Punch type">
+            <button class="mode" type="button" data-m="in" aria-pressed="false"><span>Time in</span><small>morning arrival</small></button>
+            <button class="mode" type="button" data-m="lo" aria-pressed="false"><span>Lunch out</span><small>leaving for lunch</small></button>
+            <button class="mode" type="button" data-m="li" aria-pressed="false"><span>Lunch in</span><small>back from lunch</small></button>
+            <button class="mode" type="button" data-m="out" aria-pressed="false"><span>Time out</span><small>end of the day</small></button>
+          </div>
+              <div class="modehint" id="modeHint"></div>
+              <p class="lede dim">Tap a sign, then look straight into the camera and hold still. Your name and what was recorded appear on screen, nothing else.</p>
             </div>
             <div class="camcol">
               <div class="stage" id="stage"><div class="scan" id="scan"></div>
@@ -719,7 +738,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <ellipse cx="82" cy="118" rx="22" ry="26" fill="#fff"/><ellipse cx="138" cy="118" rx="22" ry="26" fill="#fff"/>
 <circle cx="86" cy="122" r="11" fill="#1b1b1b" stroke="none"/><circle cx="134" cy="122" r="11" fill="#1b1b1b" stroke="none"/><circle cx="90" cy="117" r="4" fill="#fff" stroke="none"/><circle cx="138" cy="117" r="4" fill="#fff" stroke="none"/>
 <circle cx="54" cy="150" r="10" fill="#FF6B4A" stroke="none"/><circle cx="166" cy="150" r="10" fill="#FF6B4A" stroke="none"/>
-<path d="M72 160c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M94 182c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/>
+<g class="shades"><path d="M54 102h52v32q0 12-14 12H68q-14 0-14-14z" fill="#14062f"/><path d="M114 102h52v30q0 14-14 14h-24q-14 0-14-12z" fill="#14062f"/><path d="M106 112h8" fill="none"/><path d="M62 110l14-4M122 110l14-4" stroke="#2de2e6" stroke-width="4" fill="none"/></g><path d="M72 160c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M94 182c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/>
 <path d="M110 70V90M110 90L122 96" stroke-width="4" fill="none"/>
 <g class="arm-r"><path d="M180 148C204 138 214 116 206 96" fill="none" stroke-width="9"/><circle cx="206" cy="92" r="10" fill="#FFE233"/><path d="M200 84l-4-8M206 82v-9M213 84l4-8" fill="none" stroke-width="4"/></g></g></svg></div><div class="pal pal-b"><svg class="crew-svg" viewBox="0 0 220 250" aria-hidden="true"><g stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
 <g class="arm-l"><path d="M44 160C22 170 14 188 20 202" fill="none" stroke-width="9" stroke="#1b1b1b"/><circle cx="20" cy="204" r="9" fill="#FFB3A1"/></g>
@@ -730,7 +749,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <ellipse cx="84" cy="130" rx="20" ry="24" fill="#fff"/><ellipse cx="136" cy="130" rx="20" ry="24" fill="#fff"/>
 <circle cx="88" cy="134" r="10" fill="#1b1b1b" stroke="none"/><circle cx="132" cy="134" r="10" fill="#1b1b1b" stroke="none"/><circle cx="92" cy="129" r="3.5" fill="#fff" stroke="none"/><circle cx="136" cy="129" r="3.5" fill="#fff" stroke="none"/>
 <circle cx="60" cy="162" r="9" fill="#FF6B4A" stroke="none" opacity=".8"/><circle cx="160" cy="162" r="9" fill="#FF6B4A" stroke="none" opacity=".8"/>
-<path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
+<g class="shades"><path d="M58 112h50v34q0 12-14 12H72q-14 0-14-14z" fill="#14062f"/><path d="M112 112h50v32q0 14-14 14h-22q-14 0-14-12z" fill="#14062f"/><path d="M66 120l14-4M120 120l14-4" stroke="#2de2e6" stroke-width="4" fill="none"/></g><path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
 <circle cx="110" cy="52" r="9" fill="#fff"/>
 <g class="arm-r"><path d="M178 158C202 148 212 126 204 106" fill="none" stroke-width="9"/><circle cx="204" cy="102" r="10" fill="#FFB3A1"/><path d="M198 94l-4-8M204 92v-9M211 94l4-8" fill="none" stroke-width="4"/></g></g></svg></div></div>
         </div>
@@ -752,7 +771,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <ellipse cx="82" cy="118" rx="22" ry="26" fill="#fff"/><ellipse cx="138" cy="118" rx="22" ry="26" fill="#fff"/>
 <circle cx="86" cy="122" r="11" fill="#1b1b1b" stroke="none"/><circle cx="134" cy="122" r="11" fill="#1b1b1b" stroke="none"/><circle cx="90" cy="117" r="4" fill="#fff" stroke="none"/><circle cx="138" cy="117" r="4" fill="#fff" stroke="none"/>
 <circle cx="54" cy="150" r="10" fill="#FF6B4A" stroke="none"/><circle cx="166" cy="150" r="10" fill="#FF6B4A" stroke="none"/>
-<path d="M72 160c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M94 182c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/>
+<g class="shades"><path d="M54 102h52v32q0 12-14 12H68q-14 0-14-14z" fill="#14062f"/><path d="M114 102h52v30q0 14-14 14h-24q-14 0-14-12z" fill="#14062f"/><path d="M106 112h8" fill="none"/><path d="M62 110l14-4M122 110l14-4" stroke="#2de2e6" stroke-width="4" fill="none"/></g><path d="M72 160c10 34 66 34 76 0z" fill="#7a1d1d"/><path d="M94 182c6 8 26 8 32 0c-6-8-26-8-32 0z" fill="#FF6B7F" stroke="none"/>
 <path d="M110 70V90M110 90L122 96" stroke-width="4" fill="none"/>
 <g class="arm-r"><path d="M180 148C204 138 214 116 206 96" fill="none" stroke-width="9"/><circle cx="206" cy="92" r="10" fill="#FFE233"/><path d="M200 84l-4-8M206 82v-9M213 84l4-8" fill="none" stroke-width="4"/></g></g></svg></div><div class="pal pal-b"><svg class="crew-svg" viewBox="0 0 220 250" aria-hidden="true"><g stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
 <g class="arm-l"><path d="M44 160C22 170 14 188 20 202" fill="none" stroke-width="9" stroke="#1b1b1b"/><circle cx="20" cy="204" r="9" fill="#FFB3A1"/></g>
@@ -763,7 +782,7 @@ table.board th,table.board td{border-bottom:1px solid #4a2397}
 <ellipse cx="84" cy="130" rx="20" ry="24" fill="#fff"/><ellipse cx="136" cy="130" rx="20" ry="24" fill="#fff"/>
 <circle cx="88" cy="134" r="10" fill="#1b1b1b" stroke="none"/><circle cx="132" cy="134" r="10" fill="#1b1b1b" stroke="none"/><circle cx="92" cy="129" r="3.5" fill="#fff" stroke="none"/><circle cx="136" cy="129" r="3.5" fill="#fff" stroke="none"/>
 <circle cx="60" cy="162" r="9" fill="#FF6B4A" stroke="none" opacity=".8"/><circle cx="160" cy="162" r="9" fill="#FF6B4A" stroke="none" opacity=".8"/>
-<path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
+<g class="shades"><path d="M58 112h50v34q0 12-14 12H72q-14 0-14-14z" fill="#14062f"/><path d="M112 112h50v32q0 14-14 14h-22q-14 0-14-12z" fill="#14062f"/><path d="M66 120l14-4M120 120l14-4" stroke="#2de2e6" stroke-width="4" fill="none"/></g><path d="M90 164c6 18 34 18 40 0z" fill="#7a1d1d"/>
 <circle cx="110" cy="52" r="9" fill="#fff"/>
 <g class="arm-r"><path d="M178 158C202 148 212 126 204 106" fill="none" stroke-width="9"/><circle cx="204" cy="102" r="10" fill="#FFB3A1"/><path d="M198 94l-4-8M204 92v-9M211 94l4-8" fill="none" stroke-width="4"/></g></g></svg></div></div>
           <div class="cta-txt"><p>READY? LOOK AT THE CAMERA AND <b>CLOCK IN!</b></p><button class="solid" id="ctaBtn" type="button">Punch now</button></div>
@@ -1096,7 +1115,7 @@ function pickSlot(d) {
   return {slot:mode};
 }
 function renderModes() {
-  if ($('modeNow')) $('modeNow').textContent = mode === 'auto' ? 'Pick a sign above, or just look at the camera and the next step is recorded' : 'Recording: ' + SLOTS[mode][0];
+  if ($('modeNow')) $('modeNow').textContent = mode === 'auto' ? 'Pick a sign, or just look at the camera and the next step is recorded' : 'Recording: ' + SLOTS[mode][0];
   document.querySelectorAll('#modes .mode').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode ? 'true' : 'false'));
   $('modeHint').textContent = mode === 'auto' ? '' : 'Everyone recognized now will be recorded as ' + SLOTS[mode][0] + '. Tap the same sign again to go back.';
 }
@@ -1770,7 +1789,7 @@ async function init() {
   $('lockBtn').onclick = () => { if (isAdmin) doLogout(); else askLogin(); };
 
   $('camStart').onclick = startCamera; $('camStop').onclick = stopCamera;
-  document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = (mode === b.dataset.m) ? 'auto' : b.dataset.m; fx.pick(b); renderModes(); cam.cand = null; $('confirmBtn').hidden = true; if (window.goScene) setTimeout(() => window.goScene(2), 450); }; });
+  document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = (mode === b.dataset.m) ? 'auto' : b.dataset.m; fx.pick(b); renderModes(); cam.cand = null; $('confirmBtn').hidden = true; if (window.goScene) void 0; }; });
   renderModes();
   $('confirmBtn').onclick = () => { const id = $('confirmBtn').dataset.sid; $('confirmBtn').hidden = true; if (id) punchFor(id, false, cam.lastDesc); };
   $('manBtn').onclick = () => { const id = $('manSel').value; if (id) punchFor(id, true); };
