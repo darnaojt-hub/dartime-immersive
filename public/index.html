@@ -742,6 +742,21 @@ body:not(.is-admin){touch-action:pan-y}
 .pcard .ap,.pcard .tp-time .ap{background:none!important;color:rgba(235,245,226,.7)!important;font-size:.36em!important;font-weight:500!important;margin-left:8px}
 .pcard .modehint{background:transparent;color:rgba(235,245,226,.62);border:0;border-radius:0;padding:2px 2px 0;font:400 13px/1.45 'Inter',sans-serif}
 .pcard .banner.warn{background:rgba(255,255,255,.05);border-color:rgba(232,176,74,.4)}
+/* no cut-off hero: panel sits right under the nav, sunburst becomes a fixed backdrop */
+.beach{height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible}
+.beach-in,.beach::after{display:none!important}
+.beach::before{display:none}
+body::before{content:"";position:fixed;inset:0;z-index:-3;pointer-events:none;background:repeating-conic-gradient(from -90deg at 50% 115%,rgba(36,80,10,.07) 0 3.2deg,rgba(36,80,10,0) 3.2deg 6.4deg);-webkit-mask:radial-gradient(ellipse 80% 80% at 50% 100%,#000 0,transparent 100%);mask:radial-gradient(ellipse 80% 80% at 50% 100%,#000 0,transparent 100%)}
+#punch.sec{padding-top:clamp(14px,2.5vh,28px)!important;margin-top:0!important}
+.pcard .pgrid{align-items:center;gap:clamp(14px,2vw,26px)}
+.pcard .pcopy{height:auto;gap:12px}
+.pcard .pcopy .signs{flex:none;grid-auto-rows:minmax(96px,auto);align-content:start}
+.pcard .signs .mode{height:auto;min-height:96px}
+.pcard .stage{aspect-ratio:16/10;max-height:min(38vh,300px)}
+.pcard .pgrid{align-items:start}
+.pcard .pcopy .signs{grid-auto-rows:minmax(112px,auto)}
+.pcard .pcopy .signs{gap:12px!important;row-gap:12px!important;margin:0!important;padding:0!important}
+.pcard .signs .mode{margin:0!important;transform:none!important}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
