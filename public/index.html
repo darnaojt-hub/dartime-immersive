@@ -677,6 +677,11 @@ body{overflow-x:hidden}
 .tp-time .dg:first-child{min-width:.3em;text-align:right}
 .tp-time .colon,.pcard .tp-time .colon{display:inline;margin:0;color:#1f3a0b!important}
 .pcard .ap,.ap{display:inline-block;height:auto;margin-left:.3em;font:800 .42em var(--display)!important;color:#1f3a0b!important;background:none!important;padding:0;text-shadow:none!important}
+/* visitors cannot be swiped sideways */
+html,body{overflow-x:hidden;overflow-x:clip;max-width:100%;overscroll-behavior-x:none}
+.app,main,.view,.beach{overflow-x:clip;max-width:100%}
+body:not(.is-admin){touch-action:pan-y}
+.beach::before{left:0;right:0}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
