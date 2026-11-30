@@ -742,12 +742,13 @@ body:not(.is-admin){touch-action:pan-y}
 .pcard .ap,.pcard .tp-time .ap{background:none!important;color:rgba(235,245,226,.7)!important;font-size:.36em!important;font-weight:500!important;margin-left:8px}
 .pcard .modehint{background:transparent;color:rgba(235,245,226,.62);border:0;border-radius:0;padding:2px 2px 0;font:400 13px/1.45 'Inter',sans-serif}
 .pcard .banner.warn{background:rgba(255,255,255,.05);border-color:rgba(232,176,74,.4)}
-/* no cut-off hero: panel sits right under the nav, sunburst becomes a fixed backdrop */
-.beach{height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible}
-.beach-in,.beach::after{display:none!important}
-.beach::before{display:none}
-body::before{content:"";position:fixed;inset:0;z-index:-3;pointer-events:none;background:repeating-conic-gradient(from -90deg at 50% 115%,rgba(36,80,10,.07) 0 3.2deg,rgba(36,80,10,0) 3.2deg 6.4deg);-webkit-mask:radial-gradient(ellipse 80% 80% at 50% 100%,#000 0,transparent 100%);mask:radial-gradient(ellipse 80% 80% at 50% 100%,#000 0,transparent 100%)}
-#punch.sec{padding-top:clamp(14px,2.5vh,28px)!important;margin-top:0!important}
+/* hero restored, no longer tucked under the nav */
+.beach{margin-top:0!important;padding-top:clamp(22px,4vh,40px)!important;min-height:0!important}
+.beach-in{display:block!important;padding-bottom:clamp(14px,2.4vh,26px)!important}
+.beach::after{display:block!important}
+.beach::before{display:block}
+.clk{display:none!important}
+#punch.sec{padding-top:0!important;margin-top:0!important}
 .pcard .pgrid{align-items:center;gap:clamp(14px,2vw,26px)}
 .pcard .pcopy{height:auto;gap:12px}
 .pcard .pcopy .signs{flex:none;grid-auto-rows:minmax(96px,auto);align-content:start}
@@ -759,6 +760,30 @@ body::before{content:"";position:fixed;inset:0;z-index:-3;pointer-events:none;ba
 .pcard .signs .mode{margin:0!important;transform:none!important}
 .pcard .pcopy .signs{grid-auto-rows:auto!important;align-items:stretch!important}
 .pcard .signs .mode{min-height:112px!important;height:auto!important}
+/* light, airy panel instead of a big solid green block */
+.pcard{background:rgba(255,255,255,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(36,80,10,.12);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 24px 50px -24px rgba(31,58,11,.28),0 4px 14px -6px rgba(31,58,11,.12)}
+.pcard .lede,.pcard #modeNow{color:#1f3a0b}
+.pcard .signs .mode{background:#fff;border:1px solid #dbe4d3;color:#1f3a0b;box-shadow:0 1px 2px rgba(31,58,11,.05)}
+.pcard .signs .mode span{color:#1f3a0b}.pcard .signs .mode small{color:#6b7d5e}
+.pcard .signs .mode:hover{background:#f6faf2;border-color:#b9cba9}
+.pcard .signs .mode[aria-pressed="true"]{background:#24500a;border-color:#24500a;box-shadow:0 10px 22px -10px rgba(36,80,10,.7)}
+.pcard .signs .mode[aria-pressed="true"] span{color:#fff}.pcard .signs .mode[aria-pressed="true"] small{color:rgba(235,245,226,.78)}
+.pcard .timepill{background:#fff;border:1px solid #dbe4d3;box-shadow:0 1px 2px rgba(31,58,11,.05)}
+.pcard .timepill b{color:#6b7d5e}
+.pcard .tp-time{color:#1f3a0b!important}.pcard .tp-time .colon{color:#a9bd98!important}
+.pcard .ap,.pcard .tp-time .ap{color:#6b7d5e!important}
+.pcard .tp-date{color:#6b7d5e}
+.pcard .stage{border:1px solid #1f3a0b}
+.pcard .chip,.pcard .chip.ok,.pcard .chip.warn,.pcard .chip.bad{background:#fff;border:1px solid #dbe4d3;color:#1f3a0b}
+.pcard .solid{background:#24500a;color:#fff;box-shadow:0 8px 18px -8px rgba(36,80,10,.6)}
+.pcard .solid:hover{background:#2c6010}
+.pcard .solid:disabled{background:#e4ebdc;color:#9aab8b;box-shadow:none}
+.pcard .ghost{color:#1f3a0b;border-color:#c5d3b8}
+.pcard .modehint{color:#6b7d5e}
+.pcard .banner{background:#f3f8ee;border:1px solid #cfe0c1;box-shadow:none}
+.pcard .banner .rn{color:#1f3a0b}.pcard .banner .rs{color:#4a5f3d}
+.pcard .banner.warn{background:#fff8e8;border:1px solid #ecd49b}
+.pcard .banner.warn .rn{color:#7a5410}.pcard .banner.warn .rs{color:#7a6a45}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
