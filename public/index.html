@@ -638,7 +638,7 @@ html,body{background:#dfe8d9}
 body{background-color:#dfe8d9;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .12 0 0 0 0 .22 0 0 0 0 .08 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),radial-gradient(1100px 560px at 50% -8%,rgba(255,255,255,.75),rgba(255,255,255,0) 62%),linear-gradient(#e6eee1,#d3e0cc 70%,#c9d9c1);background-attachment:scroll,scroll,fixed}
 .beach{background:none;isolation:isolate}
 .beach::before{content:"";position:absolute;left:-10%;right:-10%;top:0;bottom:-30%;z-index:-3;pointer-events:none;background:repeating-conic-gradient(from -90deg at 50% 100%,rgba(36,80,10,.085) 0 3.2deg,rgba(36,80,10,0) 3.2deg 6.4deg);-webkit-mask:radial-gradient(ellipse 70% 78% at 50% 100%,#000 0,transparent 100%);mask:radial-gradient(ellipse 70% 78% at 50% 100%,#000 0,transparent 100%)}
-.beach::after{display:block!important;content:"";position:absolute;left:0;right:0;bottom:0;height:92px;z-index:-2;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='60' viewBox='0 0 360 60'%3E%3Cg fill='none' stroke='%2324500a' stroke-opacity='.22' stroke-width='1.6'%3E%3Cpath d='M0 14Q90 -6 180 14T360 14'/%3E%3Cpath d='M0 28Q90 8 180 28T360 28'/%3E%3Cpath d='M0 42Q90 22 180 42T360 42'/%3E%3Cpath d='M0 56Q90 36 180 56T360 56'/%3E%3C/g%3E%3C/svg%3E") repeat-x bottom/360px 60px,linear-gradient(rgba(36,80,10,0),rgba(36,80,10,.12));opacity:1}
+.beach::after{display:block!important;content:"";position:absolute;left:0;right:0;bottom:0;height:92px;z-index:-2;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='60' viewBox='0 0 360 60'%3E%3Cg fill='none' stroke='%2324500a' stroke-opacity='.22' stroke-width='1.6'%3E%3Cpath d='M0 14Q90 -6 180 14T360 14'/%3E%3Cpath d='M0 28Q90 8 180 28T360 28'/%3E%3Cpath d='M0 42Q90 22 180 42T360 42'/%3E%3Cpath d='M0 56Q90 36 180 56T360 56'/%3E%3C/g%3E%3C/svg%3E") repeat-x bottom/360px 60px}
 .sec.sand,.sec.room{background:transparent}
 .nav{background:rgba(236,243,232,.86);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(36,80,10,.14);border-top:0;box-shadow:0 10px 30px rgba(31,58,11,.12)}
 .pcard{box-shadow:0 30px 60px -24px rgba(31,58,11,.55),0 2px 0 rgba(255,255,255,.08) inset;background-image:radial-gradient(900px 300px at 20% -20%,rgba(255,255,255,.08),rgba(255,255,255,0) 60%)}
@@ -653,6 +653,9 @@ body{background-color:#dfe8d9;background-image:url("data:image/svg+xml,%3Csvg xm
 .beach::before{-webkit-mask:radial-gradient(ellipse 70% 70% at 50% 82%,#000 0,transparent 100%);mask:radial-gradient(ellipse 70% 70% at 50% 82%,#000 0,transparent 100%)}
 .beach::before{bottom:0;-webkit-mask:radial-gradient(ellipse 62% 72% at 50% 60%,#000 0,transparent 100%);mask:radial-gradient(ellipse 62% 72% at 50% 60%,#000 0,transparent 100%)}
 .beach::after{-webkit-mask:linear-gradient(transparent,#000 40%,transparent);mask:linear-gradient(transparent,#000 40%,transparent)}
+.beach::before{bottom:-60px}
+.beach{overflow:visible}
+body{overflow-x:hidden}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
