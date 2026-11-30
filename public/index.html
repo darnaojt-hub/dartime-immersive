@@ -143,24 +143,27 @@ img.th{width:34px;height:26px;object-fit:cover;border-radius:3px;border:1px soli
 
 .dtr-hint{color:var(--muted);font-size:13px;margin:0 0 12px}
 .dtr-wrap{overflow-x:auto;padding-bottom:6px}
-.dtr-pair{display:flex;gap:16px;min-width:max-content}
-.sheet{background:var(--sheet);color:var(--sheet-ink);font-family:"Times New Roman",Times,serif;font-size:11px;padding:12px 12px 14px;border:1px solid var(--line);width:372px;flex:none}
-.sheet .cs{font-size:10px;font-style:italic}
-.sheet h3{margin:2px 0 8px;font-size:14px;text-align:center;letter-spacing:.08em}
-.sheet .nm{text-align:center;font-weight:700;border-bottom:1px solid currentColor;min-height:17px;margin:0 18px;text-transform:uppercase}
-.sheet .nl{text-align:center;font-size:9px;margin-bottom:6px}
-.sheet .mo{margin:4px 0 0}
-.sheet .oh{margin:2px 0 4px;font-size:10px}
-.sheet table{width:100%;border-collapse:collapse;table-layout:fixed}
-.sheet th,.sheet td{border:1px solid currentColor;padding:0 2px;text-align:center;font-size:10px;height:16px;line-height:1.1}
-.sheet th{font-weight:700;font-size:8.5px}
-.sheet td.span{font-weight:700;letter-spacing:.08em;font-size:9px}
-.sheet tr.tot td{font-weight:700}
-.sheet .cert{margin:8px 0 18px;font-size:9.5px;text-align:justify;line-height:1.25}
-.sheet .sig{border-top:1px solid currentColor;margin:0 28px;text-align:center;font-size:9px;padding-top:1px}
-.sheet .ver{margin:8px 0 14px;font-size:9.5px}
-.sheet .sup{text-align:center;font-weight:700;text-transform:uppercase;font-size:10.5px}
-.sheet .sup small{display:block;font-weight:400;font-size:9px;text-transform:none}
+.dtr-pair{display:block}
+.paper{width:210mm;height:297mm;box-sizing:border-box;background:#fff;color:#000;padding:15mm 9mm 0 9mm;display:flex;gap:11mm;font-family:"Times New Roman",Times,serif;box-shadow:0 18px 50px -20px rgba(31,58,11,.45),0 2px 6px rgba(31,58,11,.18);flex:none;margin:0 auto}
+.paper .copy{flex:1;min-width:0}
+.paper .ttl{text-align:center;font-weight:700;font-size:11.5pt;line-height:1.3}
+.paper .nm{margin-top:8mm;text-transform:uppercase;text-align:center;font-weight:700;font-size:11.5pt;line-height:1.25;min-height:1.25em}
+.paper .nl{text-align:center;font-weight:700;font-size:9pt}
+.paper .mo,.paper .oh{font-size:10pt;line-height:1.35;margin:0 0 0 1mm}
+.paper .mo{margin-top:5mm}
+.paper table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:3.5mm}
+.paper th,.paper td{border:.3mm solid #000;padding:0;text-align:center;line-height:1.1}
+.paper thead tr{height:13.5mm}
+.paper th{background:#d9d9d9;font-weight:700;font-size:6pt;vertical-align:middle;height:13.5mm}
+.paper th.dyh{font-size:8pt;line-height:1.25}
+.paper td{height:4.55mm;font-size:9.5pt}
+.paper td.dn{font-size:7pt;text-align:right;padding-right:.7mm;vertical-align:middle}
+.paper td.span{font-size:10pt}
+.paper .cert{margin:1.5mm 0 0 3mm;font-size:10pt;line-height:1.22;text-align:left;width:92%}
+.paper .sig{margin-top:15mm;text-align:center;font-size:10pt}
+.paper .ver{margin:8mm 0 0;text-align:center;font-size:10pt}
+.paper .sup{margin-top:14mm;text-align:center;font-weight:700;font-size:11.5pt;text-decoration:underline;text-transform:uppercase;min-height:1.2em}
+.paper .sup2{text-align:center;font-size:10pt}
 
 .stack{display:flex;flex-direction:column;gap:16px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 16px}
@@ -191,7 +194,7 @@ textarea.paste{min-height:84px;font:12px var(--font-mono)}
 .modal .box.wide{max-width:min(92vw,520px)}
 .modal img.big-ph{width:100%;border-radius:6px;display:block}
 
-@page{size:A4 portrait;margin:8mm}
+@page{size:A4 portrait;margin:0}
 
 /* ===== DARTime: sunny beach. Cream cards with orange borders, chunky type, yellow outlined buttons ===== */
 html{background:var(--sand);scroll-behavior:smooth}
@@ -896,11 +899,11 @@ body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;bac
   .no-print{display:none!important}
   .app{max-width:none;gap:0}
   .dtr-wrap{overflow:visible}
-  .dtr-pair{gap:6mm;min-width:0}
-  .sheet{flex:1;width:auto;border:0;padding:0;font-size:8pt;color:#000;background:#fff}
-  .sheet th,.sheet td{height:5.1mm;font-size:7.5pt}
-  .sheet th{font-size:6.5pt}
-  .sheet h3{font-size:11pt}
+  .paper{box-shadow:none!important;margin:0!important;height:295mm!important;overflow:hidden;break-inside:avoid;page-break-after:avoid}
+  body::before,body::after{display:none!important}
+  body,.app,main,.view,.dtr-wrap,.dtr-pair,#view-dtr{margin:0!important;padding:0!important;max-width:none!important;width:auto!important;min-width:0!important;overflow:visible!important}
+  .toast,#toast,.nav,.tabs{display:none!important}
+  html,body{background:#fff!important;height:auto!important}
 }
 @media (prefers-reduced-motion:no-preference){.big,.chip{transition:background .15s,border-color .15s}}
 </style>
@@ -1043,7 +1046,7 @@ body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;bac
         <span class="grow"></span>
         <span class="row" style="margin:0"><button class="solid" id="a-print" type="button">Print or save as PDF</button><button class="ghost" id="a-xlsx" type="button">Download Excel</button><button class="ghost" id="a-csv" type="button">Download CSV</button></span>
       </div>
-      <p class="dtr-hint no-print">Two copies print side by side on one A4 page, like the CSC Form 48 you hand in.</p>
+      <p class="dtr-hint no-print">One A4 page with two copies side by side.</p>
       <div class="dtr-wrap"><div class="dtr-pair" id="dtrPair"></div></div>
     </section>
 
@@ -1526,23 +1529,25 @@ function dtrRows(s) {
   return rows;
 }
 function sheetHTML(s) {
-  const P = C(), rows = dtrRows(s), total = rows.reduce((a, r) => a + r.total, 0);
-  const body = rows.map(r => {
-    if (r.kind === 'time') return '<tr><td>' + r.n + '</td>' + r.t.map(x => '<td>' + x + '</td>').join('') + '<td>' + r.uh + '</td><td>' + r.um + '</td></tr>';
-    if (r.kind === 'span') return '<tr><td>' + r.n + '</td><td class="span" colspan="6">' + esc(r.text) + '</td></tr>';
-    return '<tr><td>' + r.n + '</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
-  }).join('');
-  return '<div class="sheet"><div class="cs">Civil Service Form No. 48</div><h3>DAILY TIME RECORD</h3>' +
-    '<div class="nm">' + esc(s.name) + '</div><div class="nl">(Name)</div>' +
-    '<div class="mo">For the month of <b>' + esc(monthLabel()) + '</b></div><div class="oh">Official hours for regular days: ' + esc(P.oh) + '</div>' +
-    '<table><colgroup><col style="width:8%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:12%"><col style="width:12%"></colgroup><thead><tr><th rowspan="2">DAY</th><th colspan="2">A.M.</th><th colspan="2">P.M.</th><th colspan="2">UNDER TIME</th></tr>' +
-    '<tr><th>ARRIVAL</th><th>DEPARTURE</th><th>ARRIVAL</th><th>DEPARTURE</th><th>HOURS</th><th>MIN.</th></tr></thead><tbody>' + body +
-    '<tr class="tot"><td colspan="5" style="text-align:right;padding-right:6px">TOTAL HOURS RENDERED</td><td colspan="2">' + fdur(total) + '</td></tr></tbody></table>' +
+  const P = C(), rows = dtrRows(s), byN = {}; rows.forEach(r => byN[r.n] = r);
+  let body = '';
+  for (let n = 1; n <= 31; n++) {
+    const r = byN[n];
+    const dn = '<td class="dn">' + n + '</td>', ut = '<td></td>';
+    if (r && r.kind === 'time') body += '<tr>' + dn + r.t.map(x => '<td>' + esc(x) + '</td>').join('') + ut + '</tr>';
+    else if (r && r.kind === 'span') body += '<tr>' + dn + '<td class="span" colspan="4">' + esc(r.text) + '</td>' + ut + '</tr>';
+    else body += '<tr>' + dn + '<td></td><td></td><td></td><td></td>' + ut + '</tr>';
+  }
+  return '<div class="copy"><div class="ttl">CIVIL SERVICE FORM<br>DAILY TIME RECORD</div>' +
+    '<div class="nm">' + esc(s.name) + '</div><div class="nl">NAME</div>' +
+    '<div class="mo">For the month of &nbsp; ' + esc(monthLabel().split(' ')[0]) + '</div><div class="oh">Official hours for regular days __________________</div>' +
+    '<table><colgroup><col style="width:6.5%"><col style="width:18.5%"><col style="width:18.5%"><col style="width:18.5%"><col style="width:18.5%"><col style="width:19.5%"></colgroup>' +
+    '<thead><tr><th class="dyh">D<br>A<br>Y</th><th>AM<br>ARRIVAL</th><th>AM<br>DEPARTURE</th><th>PM<br>ARRIVAL</th><th>PM<br>DEPARTURE</th><th>UNDER<br>TIME</th></tr></thead><tbody>' + body + '</tbody></table>' +
     '<p class="cert">I hereby certify on my honor that the above is true and correct report of the hours of work performed, record of which was made daily at the time of arrival at and departure from the office.</p>' +
-    '<div class="sig">SIGNATURE</div><p class="ver">Verified as to the prescribed office hour.</p>' +
-    '<div class="sup">' + esc(P.supName) + '<small>' + esc(P.supTitle) + '</small></div></div>';
+    '<div class="sig">SIGNATURE</div><div class="ver">Verified as to the prescribed office hour.</div>' +
+    '<div class="sup">' + esc(P.supName) + '</div><div class="sup2">' + esc(P.supTitle) + '</div></div>';
 }
-function renderDTR() { const s = cur(); if (!s) { $('dtrPair').innerHTML = '<p class="empty">Add a student to see the DTR.</p>'; return; } const h = sheetHTML(s); $('dtrPair').innerHTML = h + h; }
+function renderDTR() { const s = cur(); if (!s) { $('dtrPair').innerHTML = '<p class="empty">Add a student to see the DTR.</p>'; return; } const h = sheetHTML(s); $('dtrPair').innerHTML = '<div class="paper">' + h + h + '</div>'; }
 
 function renderStudents() {
   const list = students();
