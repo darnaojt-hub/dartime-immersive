@@ -560,6 +560,13 @@ button:focus-visible,a:focus-visible{outline:3px solid #0b3d91;outline-offset:2p
 @media (max-width:640px){.beach{margin-top:-120px;padding-top:150px}.hero-word{font-size:clamp(40px,14vw,70px)}.gov{letter-spacing:.06em}.signs{grid-template-columns:1fr 1fr}.cta .cta-txt{flex-direction:column;align-items:flex-start}.tp-date{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .sdec{display:none!important}
+
+.wm .t{font:800 26px/1 var(--display);letter-spacing:.02em}
+.beach{min-height:auto;padding-bottom:0}.beach-in{padding-bottom:clamp(36px,6vh,64px)}
+.sec.sand{padding-bottom:clamp(40px,6vw,80px)}
+.sec.room{background:#f1f7f1}
+.sea{top:auto;bottom:56px;height:34px}.sandbed{top:auto;bottom:0;height:56px}
+.beach-in{padding-bottom:78px}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
@@ -581,8 +588,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #0b3d91;outline-offset:2p
 <body>
 <div class="app">
   <header class="nav no-print">
-    <a class="brand" href="./" aria-label="DARTime home"><span class="mk-slot mk-nav"></span><span class="wm"><span class="t">DAR<i>TIME</i></span><small>OJT Attendance System</small></span></a>
-    <nav class="vlinks" aria-label="Sections"><a href="#home">Home</a><a href="#punch">Punch</a><a href="#how">How it works</a><a href="#day">Your day</a></nav>
+    <a class="brand" href="./" aria-label="DARTime home"><span class="wm"><span class="t">DAR<i>TIME</i></span></span></a>
     <nav class="tabs" role="tablist" id="tabs">
       <button role="tab" type="button" data-tab="punch" aria-selected="true">Punch</button>
       <button role="tab" type="button" data-tab="log" aria-selected="false">Month log</button>
@@ -677,31 +683,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #0b3d91;outline-offset:2p
       </div>
       </section>
 
-      <section class="sec sand" id="how">
-        <h2 class="dh center"><span class="k">HOW TO </span><span class="o">PUNCH</span></h2>
-        <div class="howgrid">
-          <div class="steps">
-            <div class="step"><h3>1. CHOOSE A SIGN</h3><p>Tap Time in, Lunch out, Lunch in or Time out. Skip it and the next step is picked for you.</p></div>
-            <div class="step"><h3>2. START THE CAMERA</h3><p>Press Start camera and allow access. Use the office tablet if your admin set one up.</p></div>
-            <div class="step"><h3>3. LOOK AT THE CAMERA</h3><p>Hold still for a moment. No account and no password. DARTime knows who you are.</p></div>
-            <div class="step"><h3>4. CHECK YOUR NAME</h3><p>Your name and what was recorded show on screen. Then you are done.</p></div>
-          </div>
-          <div class="howart pairart" aria-hidden="true"></div>
-        </div>
-      </section>
-
-      <section class="sec ocean" id="day">
-        <h2 class="dh center on-sea"><span class="k">YOUR </span><span class="o2">DAY</span></h2>
-        <div class="phases">
-          <div class="phase"><span class="ptab">MORNING</span><ul><li>Time in when you arrive</li><li>Official hours start early, check your DTR</li><li>Late? It is still recorded</li></ul></div>
-          <div class="phase"><span class="ptab">LUNCH</span><ul><li>Lunch out when you leave</li><li>Lunch in when you are back</li><li>Always in that order</li></ul></div>
-          <div class="phase"><span class="ptab">AFTERNOON</span><ul><li>Time out before you go home</li><li>Hours are added to your DTR</li><li>Your admin prints the DTR form</li></ul></div>
-        </div>
-        <div class="cta">
-          <div class="cta-art" aria-hidden="true"></div>
-          <div class="cta-txt"><p>READY? LOOK AT THE CAMERA AND <b>CLOCK IN!</b></p><button class="solid" id="ctaBtn" type="button">Punch now</button></div>
-        </div>
-      </section>
     </section>
 
     <section class="view" id="view-log" hidden>
