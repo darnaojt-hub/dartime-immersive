@@ -682,6 +682,24 @@ html,body{overflow-x:hidden;overflow-x:clip;max-width:100%;overscroll-behavior-x
 .app,main,.view,.beach{overflow-x:clip;max-width:100%}
 body:not(.is-admin){touch-action:pan-y}
 .beach::before{left:0;right:0}
+/* tidy punch panel: no big gaps */
+.pcard .pgrid{align-items:stretch;gap:clamp(14px,2vw,28px)}
+.pcard .pcopy{gap:12px;height:100%}
+.pcard .pcopy .lede{font-size:clamp(16px,1.6vw,20px);line-height:1.35}
+.pcard .pcopy .signs{flex:1 1 auto;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:12px;margin:0;align-content:stretch}
+.pcard .signs .mode{min-height:0;height:100%;padding:14px 18px;transform:none!important}
+.pcard .signs .mode span{font-size:clamp(17px,1.8vw,22px)}
+.pcard .signs .mode small{font-size:clamp(12px,1.1vw,14px);margin-top:4px}
+.pcard .camcol{gap:10px}
+.pcard .timepill{margin:0}
+.pcard .stage{aspect-ratio:16/10;max-height:min(40vh,340px);width:100%}
+.pcard .signs .mode{justify-content:center;gap:2px}
+.pcard .signs .mode span{font-size:clamp(18px,2vw,24px)}
+.camctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.camctl .chip{margin:0;align-self:center}
+.camctl .row{margin:0;gap:10px}
+.pcard .banner{margin:0}
+@media (max-width:1020px){.pcard .pcopy{height:auto}.pcard .pcopy .signs{grid-auto-rows:auto}.pcard .signs .mode{min-height:78px;height:auto}.pcard .stage{max-height:none}}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
@@ -768,11 +786,13 @@ body:not(.is-admin){touch-action:pan-y}
                 <div class="ph" id="camPh">The camera is off. Press Start camera and allow access.</div>
               </div>
               <div class="banner warn" id="devBlock" hidden><div class="rn">Locked</div><div class="rs">Punching only works on the registered office device. Please use the office tablet.</div></div>
-              <div class="chip" id="camStatus">Camera off</div>
-              <div class="row">
-                <button class="solid" id="camStart" type="button">Start camera</button>
-                <button class="ghost" id="camStop" type="button" hidden>Stop camera</button>
-                <button class="solid" id="confirmBtn" type="button" hidden></button>
+              <div class="camctl">
+                <div class="chip" id="camStatus">Camera off</div>
+                <div class="row">
+                  <button class="solid" id="camStart" type="button">Start camera</button>
+                  <button class="ghost" id="camStop" type="button" hidden>Stop camera</button>
+                  <button class="solid" id="confirmBtn" type="button" hidden></button>
+                </div>
               </div>
               <div class="enrollbar" id="enrollBar" hidden></div>
               <div class="banner" id="result" hidden></div>
@@ -875,6 +895,7 @@ body:not(.is-admin){touch-action:pan-y}
           <div class="form">
             <label class="check"><input type="checkbox" id="c-auto"><span>Punch automatically when a face is recognized</span></label>
             <label class="check"><input type="checkbox" id="c-blink"><span>Require one blink first (stops a held-up photo, test it with your camera)</span></label>
+            <label class="check"><input type="checkbox" id="c-voice"><span>Speak the result out loud (time in recorded, face not recognized)</span></label>
             <label class="check"><input type="checkbox" id="c-photos"><span>Save a small photo with every punch</span></label>
             <label class="check"><input type="checkbox" id="c-manual"><span>Always show the manual punch box (no face check)</span></label>
           </div>
@@ -957,7 +978,7 @@ const fdate = dt => dt.toLocaleDateString('en', {weekday:'short', month:'short',
 
 /* ---------- data ---------- */
 const CFG = {
-  auto:true, thr:0.5, blink:false, gap:60, pause:5, photos:true, manual:false, admin:'',
+  auto:true, voice:true, thr:0.5, blink:false, gap:60, pause:5, photos:true, manual:false, admin:'',
   required:540, daily:8, floor:'06:00', cap:'', lunch:60, workDays:[1,2,3,4], wdv:3,
   oh:'6:00 AM – 12:00 NN, 1:00 PM – 5:00 PM', supName:'', supTitle:''
 };
@@ -1338,7 +1359,7 @@ function renderStudents() {
 }
 function renderSettings() {
   const P = C();
-  [['c-auto','auto'],['c-blink','blink'],['c-photos','photos'],['c-manual','manual']].forEach(([id, k]) => { $(id).checked = !!P[k]; });
+  [['c-auto','auto'],['c-blink','blink'],['c-photos','photos'],['c-manual','manual']].forEach(([id, k]) => { $(id).checked = !!P[k]; }); $('c-voice').checked = P.voice !== false;
   [['c-thr','thr'],['c-gap','gap'],['c-pause','pause'],['c-req','required'],['c-daily','daily'],['c-floor','floor'],['c-cap','cap'],['c-lunch','lunch'],['c-oh','oh'],['c-supName','supName'],['c-supTitle','supTitle']].forEach(([id, k]) => { $(id).value = P[k]; });
   $('thrVal').textContent = (+P.thr).toFixed(2);
   $('c-days').innerHTML = [1,2,3,4,5,6,0].map(i => '<label><input type="checkbox" data-wd="' + i + '"' + (P.workDays.includes(i) ? ' checked' : '') + '><span>' + DOWS[i] + '</span></label>').join('');
@@ -1490,7 +1511,7 @@ function ear(p) {
 }
 
 /* ---------- camera ---------- */
-const cam = {video:$('cam'), stream:null, running:false, loopOn:false, pauseUntil:0, cand:null, enroll:null};
+const cam = {video:$('cam'), stream:null, running:false, loopOn:false, pauseUntil:0, cand:null, miss:0, enroll:null};
 function setStatus(msg, kind) { const c = $('camStatus'); c.textContent = msg; c.className = 'chip' + (kind ? ' ' + kind : ''); }
 function clearOverlay() { const o = $('ov'); o.getContext('2d').clearRect(0, 0, o.width, o.height); }
 function drawBox(f, kind) {
@@ -1534,14 +1555,14 @@ const area = f => f.box.width * f.box.height;
 async function step() {
   const faces = await detectAll();
   $('confirmBtn').hidden = true;
-  if (!faces.length) { cam.cand = null; clearOverlay(); if (!cam.enroll) setStatus(anyFaces() ? 'Looking for a face…' : 'No faces enrolled yet. Add a student first.'); return; }
+  if (!faces.length) { cam.cand = null; cam.miss = 0; clearOverlay(); if (!cam.enroll) setStatus(anyFaces() ? 'Looking for a face…' : 'No faces enrolled yet. Add a student first.'); return; }
   faces.sort((a, b) => area(b) - area(a));
   const f = faces[0];
-  if (faces.length > 1 && area(faces[1]) > 0.5 * area(f)) { cam.cand = null; drawBox(f, 'warn'); setStatus('One person at a time, please', 'warn'); return; }
-  if (f.box.width < cam.video.videoWidth * 0.2) { cam.cand = null; drawBox(f, 'warn'); setStatus('Come a little closer', 'warn'); return; }
+  if (faces.length > 1 && area(faces[1]) > 0.5 * area(f)) { cam.cand = null; drawBox(f, 'warn'); speak('One person at a time, please.', 6000); setStatus('One person at a time, please', 'warn'); return; }
+  if (f.box.width < cam.video.videoWidth * 0.2) { cam.cand = null; drawBox(f, 'warn'); speak('Please come a little closer.', 6000); setStatus('Come a little closer', 'warn'); return; }
   if (cam.enroll) return enrollStep(f);
-  const m = matchFace(f.desc);
-  if (!m) { cam.cand = null; drawBox(f, 'warn'); setStatus(anyFaces() ? 'Face not recognized. Please ask the admin to register you.' : 'No faces enrolled yet. Add a student first.', 'warn'); return; }
+  const m = matchFace(f.desc); if (m) cam.miss = 0;
+  if (!m) { cam.cand = null; drawBox(f, 'warn'); if (anyFaces() && ++cam.miss >= 4) speak('Face not recognized. Please ask the admin to register you.', 6000); setStatus(anyFaces() ? 'Face not recognized. Please ask the admin to register you.' : 'No faces enrolled yet. Add a student first.', 'warn'); return; }
   const s = DB.students[m.id];
   if (cam.cand && cam.cand.id === m.id) cam.cand.hits++; else cam.cand = {id:m.id, hits:1, open:false, blinked:false};
   if (C().blink) { const e = ear(f.pts); if (e > 0.25) cam.cand.open = true; if (cam.cand.open && e < 0.2) cam.cand.blinked = true; }
@@ -1553,6 +1574,32 @@ async function step() {
   else if (REMOTE) { setStatus(s.name, 'ok'); $('confirmBtn').hidden = false; $('confirmBtn').dataset.sid = s.id; $('confirmBtn').textContent = 'Punch for ' + s.name; }
   else { const pk = pickSlot(s.days[keyOf(nowPH())]), nx = pk.slot; setStatus(s.name, 'ok'); if (nx) { $('confirmBtn').hidden = false; $('confirmBtn').dataset.sid = s.id; $('confirmBtn').textContent = 'Punch ' + SLOTS[nx][0] + ' for ' + s.name; } else setStatus(s.name + ' · ' + pk.err, 'warn'); }
 }
+
+/* ---------- voice ---------- */
+let voiceLast = '', voiceAt = 0, voicePick = null;
+function pickVoice() {
+  if (voicePick) return voicePick;
+  const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+  voicePick = vs.find(v => /^en[-_]PH/i.test(v.lang)) || vs.find(v => /^en[-_](US|GB)/i.test(v.lang) && /female|samantha|google|zira|aria|jenny/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null;
+  return voicePick;
+}
+function speak(text, gapMs) {
+  try {
+    if (C().voice === false || !window.speechSynthesis || !text) return;
+    const now = Date.now();
+    if (text === voiceLast && now - voiceAt < (gapMs || 0)) return;
+    voiceLast = text; voiceAt = now;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-PH'; u.rate = 0.95; u.pitch = 1; u.volume = 1;
+    const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function unlockVoice() { try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} }
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { voicePick = null; };
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
+const SAY = {in:'Time in', lo:'Lunch out', li:'Lunch in', out:'Time out'};
+function sayPunch(name, slot, time) { speak(firstName(name) + ', ' + (SAY[slot] || 'Punch') + ' recorded' + (time ? ' at ' + time.replace(/:00(?=\s)/, '').replace('AM', 'A M').replace('PM', 'P M') : '') + '.'); }
 
 /* ---------- punching ---------- */
 let ac, resultTimer;
@@ -1589,23 +1636,24 @@ async function punchFor(id, manual, desc) {
     cam.pauseUntil = Date.now() + (+C().pause || 5) * 1000;
     const photo = C().photos ? snap() : ''; let r;
     try { r = await api('punch', {json:{desc:Array.from(desc || cam.lastDesc || [], x => +x.toFixed(4)), mode, photo}}); }
-    catch (e) { showResult({name:s.name}, 'Cannot reach the server. Try again.', '', 'warn'); beep(300); return; }
+    catch (e) { showResult({name:s.name}, 'Cannot reach the server. Try again.', '', 'warn'); beep(300); speak('Cannot reach the server. Please try again.', 3000); return; }
     const j = r.j || {};
-    if (j.ok) { beep(j.slot === 'in' ? 880 : j.slot === 'out' ? 520 : 660); showResult({name:j.name}, j.label + ' · ' + j.time, '', 'ok'); setStatus(j.name + ' · ' + j.label + ' ' + j.time, 'ok'); }
-    else { beep(300); showResult({name:j.name || s.name}, j.err || 'Could not record', '', 'warn'); }
+    if (j.ok) { beep(j.slot === 'in' ? 880 : j.slot === 'out' ? 520 : 660); sayPunch(j.name, j.slot, j.time); showResult({name:j.name}, j.label + ' · ' + j.time, '', 'ok'); setStatus(j.name + ' · ' + j.label + ' ' + j.time, 'ok'); }
+    else { beep(300); speak(firstName(j.name || s.name) + ', ' + (j.err || 'could not record'), 3000); showResult({name:j.name || s.name}, j.err || 'Could not record', '', 'warn'); }
     cam.cand = null; return;
   }
   const k = keyOf(nowPH()), d = s.days[k] || (s.days[k] = {in:'', lo:'', li:'', out:'', note:''});
   const hold = (+C().pause || 5) * 1000; cam.pauseUntil = Date.now() + hold;
   const gap = (+C().gap || 0) * 1000;
-  if (d.ts && Date.now() - d.ts < gap) { showResult(s, 'Already punched at ' + f12([...FIELDS].reverse().map(f => d[f]).find(Boolean)) + '. Wait a moment.', '', 'warn'); beep(300); if (!FIELDS.some(f => d[f])) delete s.days[k]; return; }
+  if (d.ts && Date.now() - d.ts < gap) { showResult(s, 'Already punched at ' + f12([...FIELDS].reverse().map(f => d[f]).find(Boolean)) + '. Wait a moment.', '', 'warn'); beep(300); speak(firstName(s.name) + ', you already punched. Please wait a moment.', 3000); if (!FIELDS.some(f => d[f])) delete s.days[k]; return; }
   const pk = pickSlot(d);
-  if (!pk.slot) { showResult(s, pk.err, '', 'warn'); beep(300); if (!FIELDS.some(f => d[f])) delete s.days[k]; return; }
+  if (!pk.slot) { showResult(s, pk.err, '', 'warn'); beep(300); speak(firstName(s.name) + ', ' + pk.err, 3000); if (!FIELDS.some(f => d[f])) delete s.days[k]; return; }
   const slot = pk.slot;
   if (DB.sample && id !== 'sample') { delete DB.students.sample; DB.sample = false; }
   const t = nowHM(); d[slot] = t; d.ts = Date.now(); save();
   const photo = C().photos ? snap() : ''; if (photo) putPhoto(pkey(id, k, slot), photo);
   beep(slot === 'in' ? 880 : slot === 'out' ? 520 : 660);
+  sayPunch(s.name, slot, f12(t));
   showResult(s, SLOTS[slot][0] + ' · ' + f12(t), photo, 'ok');
   setStatus(s.name + ' · ' + SLOTS[slot][0] + ' ' + f12(t), 'ok');
   cam.cand = null; renderDerived(); renderSelects();
@@ -1763,7 +1811,7 @@ async function init() {
   if (REMOTE) await loadKiosk(); else DB = load();
   renderClock();
   if (!REMOTE) openIDB().then(() => { if (tab === 'log') renderLog(); });
-  [['c-auto','auto','bool'],['c-blink','blink','bool'],['c-photos','photos','bool'],['c-manual','manual','bool'],['c-thr','thr','num',0.2],['c-gap','gap','num',0],['c-pause','pause','num',1],['c-req','required','num',1],['c-daily','daily','num',1],['c-floor','floor','text'],['c-cap','cap','text'],['c-lunch','lunch','num',0],['c-oh','oh','text'],['c-supName','supName','text'],['c-supTitle','supTitle','text']].forEach(a => bindCfg(a[0], a[1], a[2], a[3]));
+  [['c-auto','auto','bool'],['c-voice','voice','bool'],['c-blink','blink','bool'],['c-photos','photos','bool'],['c-manual','manual','bool'],['c-thr','thr','num',0.2],['c-gap','gap','num',0],['c-pause','pause','num',1],['c-req','required','num',1],['c-daily','daily','num',1],['c-floor','floor','text'],['c-cap','cap','text'],['c-lunch','lunch','num',0],['c-oh','oh','text'],['c-supName','supName','text'],['c-supTitle','supTitle','text']].forEach(a => bindCfg(a[0], a[1], a[2], a[3]));
   $('c-days').addEventListener('change', e => { const i = +e.target.dataset.wd, set = new Set(C().workDays); e.target.checked ? set.add(i) : set.delete(i); C().workDays = Array.from(set).sort(); save(); renderDerived(); });
 
   $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) goTab(b.dataset.tab); });
@@ -1785,7 +1833,7 @@ async function init() {
   $('logUnlock').onclick = askLogin;
   $('lockBtn').onclick = () => { if (isAdmin) doLogout(); else askLogin(); };
 
-  $('camStart').onclick = startCamera; $('camStop').onclick = stopCamera;
+  $('camStart').onclick = () => { unlockVoice(); startCamera(); }; $('camStop').onclick = stopCamera;
   document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = (mode === b.dataset.m) ? 'auto' : b.dataset.m; fx.pick(b); renderModes(); cam.cand = null; $('confirmBtn').hidden = true; if (window.goScene) void 0; }; });
   renderModes();
   $('confirmBtn').onclick = () => { const id = $('confirmBtn').dataset.sid; $('confirmBtn').hidden = true; if (id) punchFor(id, false, cam.lastDesc); };
