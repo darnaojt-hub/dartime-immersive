@@ -670,6 +670,13 @@ body{overflow-x:hidden}
 .hero-word{gap:.12em}
 .wm .tm-svg-s{height:23px;width:auto;display:block;overflow:visible}
 .hero-word{gap:.07em}
+
+/* time back to plain text, same colour as the greeting */
+.tp-time,.pcard .tp-time{display:inline-flex;align-items:baseline;gap:0;height:auto;font:800 clamp(38px,4.4vw,56px)/1 var(--display)!important;color:#1f3a0b!important;text-shadow:none!important;letter-spacing:.01em}
+.tp-time .dg{display:inline-block;height:auto;min-width:.6em;text-align:center}
+.tp-time .dg:first-child{min-width:.3em;text-align:right}
+.tp-time .colon,.pcard .tp-time .colon{display:inline;margin:0;color:#1f3a0b!important}
+.pcard .ap,.ap{display:inline-block;height:auto;margin-left:.3em;font:800 .42em var(--display)!important;color:#1f3a0b!important;background:none!important;padding:0;text-shadow:none!important}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
@@ -746,7 +753,7 @@ body{overflow-x:hidden}
             <div class="camcol">
               <div class="timepill" id="clock" role="timer" aria-label="Current time in the Philippines">
             <b id="greet">Welcome</b>
-            <span class="tp-time"><span class="dg" id="dH"></span><span class="colon"><svg class="gl" viewBox="0 0 30 100" aria-hidden="true"><use href="#gl-c"/></svg></span><span class="dg" id="dM1"></span><span class="dg" id="dM2"></span><span class="colon"><svg class="gl" viewBox="0 0 30 100" aria-hidden="true"><use href="#gl-c"/></svg></span><span class="dg" id="dS1"></span><span class="dg" id="dS2"></span><span class="ap" id="dAP"></span></span>
+            <span class="tp-time"><span class="dg" id="dH"></span><span class="colon">:</span><span class="dg" id="dM1"></span><span class="dg" id="dM2"></span><span class="colon">:</span><span class="dg" id="dS1"></span><span class="dg" id="dS2"></span><span class="ap" id="dAP"></span></span>
             <span class="tp-date" id="dateLine"></span>
           </div>
 
@@ -1189,7 +1196,7 @@ function applyLock() {
 }
 
 /* ---------- renderers ---------- */
-function setDg(id, v) { const el = $(id); if (!el || el.dataset.v === v) return; el.dataset.v = v; el.innerHTML = [...v].map(c => '<svg class="gl" viewBox="0 0 60 100" aria-hidden="true"><use href="#gl-' + c + '"/></svg>').join(''); }
+function setDg(id, v) { const el = $(id); if (!el || el.dataset.v === v) return; el.dataset.v = v; el.textContent = v; }
 function renderClock() {
   const n = nowPH(); let h = n.getHours(); const ap = h >= 12 ? 'PM' : 'AM', m = pad(n.getMinutes()), sc = pad(n.getSeconds()), hh = h;
   h = h % 12 || 12;
