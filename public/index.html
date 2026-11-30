@@ -798,6 +798,23 @@ body::before{content:"";position:fixed;inset:0;z-index:-3;pointer-events:none;ba
 body{background:transparent!important}
 body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='72' viewBox='0 0 360 72'%3E%3Cg fill='none' stroke='%2324500a' stroke-opacity='.075' stroke-width='1.2'%3E%3Cpath d='M0 18Q90 -2 180 18T360 18'/%3E%3Cpath d='M0 36Q90 16 180 36T360 36'/%3E%3Cpath d='M0 54Q90 34 180 54T360 54'/%3E%3Cpath d='M0 72Q90 52 180 72T360 72'/%3E%3C/g%3E%3C/svg%3E") repeat 0 0/360px 72px;-webkit-mask:linear-gradient(transparent,#000 25%,#000 75%,transparent);mask:linear-gradient(transparent,#000 25%,#000 75%,transparent)}
 .nav{position:relative!important;top:auto!important;background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important}
+/* no "pick a sign" line; bolder, darker, easier to read text */
+#modeNow,.pcard .pcopy .lede{display:none!important}
+.pcard .signs .mode span{font-weight:700!important;font-size:clamp(19px,2vw,24px)!important;color:#12290a!important}
+.pcard .signs .mode small{font-weight:600!important;font-size:clamp(13.5px,1.3vw,15.5px)!important;color:#38502a!important}
+.pcard .signs .mode[aria-pressed="true"] span{color:#fff!important}
+.pcard .signs .mode[aria-pressed="true"] small{color:#e6f2db!important}
+.pcard .timepill b{font-weight:700!important;font-size:15px!important;color:#2b4420!important}
+.pcard .tp-time{font-weight:700!important;color:#12290a!important}
+.pcard .ap,.pcard .tp-time .ap{color:#2b4420!important;font-weight:700!important}
+.pcard .tp-date{font-weight:600!important;font-size:14px!important;color:#2b4420!important}
+.pcard .modehint{font-weight:600!important;font-size:14.5px!important;color:#2b4420!important}
+.pcard .stage .ph{color:#e8f1df!important;font-weight:600!important;font-size:15.5px!important}
+.pcard .chip,.pcard .chip.ok,.pcard .chip.warn,.pcard .chip.bad{font-weight:700!important;font-size:13.5px!important;color:#12290a!important}
+.pcard .solid{font-weight:700!important;font-size:15px!important}
+.nav .ghost,.nav .who .ghost{font-weight:700!important}
+.pcard .banner .rn{font-weight:700!important;font-size:17px!important;color:#12290a!important}
+.pcard .banner .rs{font-weight:600!important;font-size:14.5px!important;color:#2b4420!important}
 @media print{
   body{background:#fff;padding:0}
   .app{background:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;color:#000!important}
