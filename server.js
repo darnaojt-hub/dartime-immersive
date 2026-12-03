@@ -97,7 +97,10 @@ function norm(s) {
     if (!isObj(x.days)) x.days = {};
     if (typeof x.name !== 'string' || !x.name.trim()) x.name = 'Student';
   }
-  s.students = st; s.v = 2; return s;
+  s.students = st; s.v = 2;
+  if (!isObj(s.cfg.holidays)) s.cfg.holidays = {};
+  if (!isObj(s.reqs)) s.reqs = {};
+  return s;
 }
 let writing = Promise.resolve(), retryT = 0;
 const persist = () => (writing = writing.then(() => store.setDb(STATE)).then(() => { if (retryT) { clearTimeout(retryT); retryT = 0; } }, e => {
@@ -175,6 +178,25 @@ function auditDiff(a, b, who) {
 
 /* ---------- supervisor approval: an approved month is final ---------- */
 const monthKey = (days, ym) => JSON.stringify(Object.keys(days || {}).filter(k => k.startsWith(ym)).sort().map(k => { const d = Object.assign({}, days[k]); delete d.ts; return [k, d]; }));
+
+/* ---------- students: a personal link (a long secret) shows their own hours; requests need approval ---------- */
+const meOf = req => { const t = String(req.headers['x-student-token'] || ''); if (t.length < 24) return null; const L = STATE.links || {}; for (const sid in L) if (eq(L[sid], t) && STATE.db.students[sid]) return sid; return null; };
+const REQ_KIND = { fix: 'Correction', leave: 'Leave' }, LEAVE_T = { sick: 'SICK LEAVE', vacation: 'LEAVE', other: 'LEAVE' };
+const isDate = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '') && !isNaN(new Date(k + 'T00:00:00Z'));
+const isHM = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
+const dayList = (a, b) => { const out = []; let d = new Date(a + 'T00:00:00Z'); const e = new Date(b + 'T00:00:00Z'); while (d <= e && out.length < 62) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 864e5); } return out; };
+const dow = k => new Date(k + 'T00:00:00Z').getUTCDay();
+function reqText(q) {
+  if (q.kind === 'fix') return dlabel(q.date) + ' · ' + LABEL[q.slot] + ' ' + f12(q.time) + ' (' + q.reason + ')';
+  return (q.from === q.to ? dlabel(q.from) : dlabel(q.from) + ' to ' + dlabel(q.to)) + ' · ' + (LEAVE_T[q.type] || 'LEAVE').toLowerCase() + ' (' + q.reason + ')';
+}
+function meView(sid) {
+  const s = STATE.db.students[sid], c = STATE.db.cfg, h = hoursOf(s, c), own = [];
+  for (const id in STATE.db.reqs) if (STATE.db.reqs[id].sid === sid) own.push(STATE.db.reqs[id]);
+  own.sort((a, b) => b.at - a.at);
+  return Object.assign({ ok: true, sid, name: s.name, school: s.school || '', course: s.course || '', req: s.req || null, end: s.end || '', avatar: s.avatar || '', days: s.days, appr: s.appr || {}, reqs: own.slice(0, 60), holidays: c.holidays || {}, today: nowParts().date,
+    cfg: { oh: c.oh, required: c.required, daily: c.daily, floor: c.floor, cap: c.cap, lunch: c.lunch, workDays: c.workDays, supName: c.supName, supTitle: c.supTitle, holidays: c.holidays || {} } }, h);
+}
 
 /* ---------- daily backups (last 30 kept) ---------- */
 const SNAP_KEY = /^\d{4}-\d{2}-\d{2}(-[a-z0-9-]{1,40})?$/;
@@ -318,6 +340,47 @@ async function api(req, res, u) {
     audit('Face · ' + (dev ? dev.name : 'kiosk'), m.id, date.slice(0, 7), 'punch', dlabel(date) + ' · ' + LABEL[pk.slot] + ' ' + f12(hm) + (late ? ' (saved offline, sent later)' : ''));
     return send(res, 200, Object.assign({ ok: true, late, name: s.name, slot: pk.slot, label: LABEL[pk.slot], time: f12(hm), date, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
   }
+  if (r === 'me' || r.startsWith('me/')) {
+    const fl = fails.get(ip); if (fl && fl.until > Date.now()) return send(res, 429, { ok: false, err: 'Too many tries. Wait a minute.' });
+    const sid = meOf(req);
+    if (!sid) { const f = fails.get(ip) || { n: 0, until: 0 }; f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 60000; } fails.set(ip, f); return send(res, 401, { ok: false, err: 'link' }); }
+    const s = STATE.db.students[sid], who = 'Student ' + s.name;
+    if (r === 'me' && req.method === 'GET') return send(res, 200, meView(sid));
+    if (r === 'me/request' && req.method === 'POST') {
+      const b = await body(req, 5e3), today = nowParts().date, reason = String(b.reason || '').trim().replace(/\s+/g, ' ').slice(0, 300);
+      const oldest = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10);
+      if (reason.length < 3) return send(res, 400, { ok: false, err: 'Please write a short reason.' });
+      const pend = Object.values(STATE.db.reqs).filter(q => q.sid === sid && q.status === 'pending').length;
+      if (pend >= 10) return send(res, 400, { ok: false, err: 'You already have 10 requests waiting. Wait for the admin to check them.' });
+      let q;
+      if (b.kind === 'fix') {
+        if (!isDate(b.date) || b.date > today || b.date < oldest) return send(res, 400, { ok: false, err: 'Pick a date in the last two months, not in the future.' });
+        if (!FIELDS.includes(b.slot) || !isHM(b.time)) return send(res, 400, { ok: false, err: 'Pick the punch type and the time.' });
+        if (b.date === today && b.time > nowParts().hm) return send(res, 400, { ok: false, err: 'That time has not happened yet.' });
+        q = { kind: 'fix', date: b.date, slot: b.slot, time: b.time };
+      } else if (b.kind === 'leave') {
+        const from = String(b.from || ''), to = String(b.to || b.from || '');
+        if (!isDate(from) || !isDate(to) || to < from) return send(res, 400, { ok: false, err: 'Pick the first and last day of the leave.' });
+        if (from < oldest) return send(res, 400, { ok: false, err: 'That date is too far back. Ask the admin.' });
+        if (dayList(from, to).length > 31) return send(res, 400, { ok: false, err: 'A leave can be up to 31 days. File another for the rest.' });
+        q = { kind: 'leave', from, to, type: LEAVE_T[b.type] ? b.type : 'vacation' };
+      } else return send(res, 400, { ok: false, err: 'Unknown request' });
+      const months = q.kind === 'fix' ? [q.date.slice(0, 7)] : dayList(q.from, q.to).map(k => k.slice(0, 7));
+      if (isObj(s.appr) && months.some(m => s.appr[m])) return send(res, 400, { ok: false, err: 'That month is already approved by the supervisor. Talk to the admin.' });
+      q = Object.assign({ id: 'r' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), sid, name: s.name, reason, status: 'pending', at: Date.now() }, q);
+      STATE.db.reqs[q.id] = q; STATE.rev++; await persist();
+      audit(who, sid, (q.date || q.from).slice(0, 7), 'request', REQ_KIND[q.kind] + ' requested: ' + reqText(q));
+      return send(res, 200, meView(sid));
+    }
+    if (r === 'me/request/cancel' && req.method === 'POST') {
+      const b = await body(req, 2e3), q = STATE.db.reqs[b.id];
+      if (!q || q.sid !== sid || q.status !== 'pending') return send(res, 400, { ok: false, err: 'That request cannot be cancelled.' });
+      q.status = 'cancelled'; q.decidedAt = Date.now(); STATE.rev++; await persist();
+      audit(who, sid, (q.date || q.from).slice(0, 7), 'request', REQ_KIND[q.kind] + ' request cancelled: ' + reqText(q));
+      return send(res, 200, meView(sid));
+    }
+    return send(res, 404, { ok: false, err: 'not found' });
+  }
   if (r === 'login' && req.method === 'POST') {
     const f = fails.get(ip) || { n: 0, until: 0 };
     if (f.until > Date.now()) return send(res, 200, { ok: false, err: 'Too many tries. Wait ' + Math.ceil((f.until - Date.now()) / 1000) + ' seconds.' });
@@ -337,6 +400,32 @@ async function api(req, res, u) {
   if (r === 'admin/audit' && req.method === 'GET') {
     const q = { sid: String(u.query.sid || '').slice(0, 40), ym: /^\d{4}-\d{2}$/.test(u.query.ym || '') ? u.query.ym : '', before: +u.query.before || 0, limit: Math.min(300, Math.max(1, +u.query.limit || 100)) };
     return send(res, 200, { items: await store.audit(q) });
+  }
+  if (r === 'admin/req/decide' && req.method === 'POST') {
+    const b = await body(req, 3e3), q = STATE.db.reqs[b.id];
+    if (!q || q.status !== 'pending') return send(res, 400, { ok: false, err: 'That request was already handled.' });
+    const s = STATE.db.students[q.sid]; if (!s) return send(res, 400, { ok: false, err: 'That student was removed.' });
+    let skipped = [];
+    if (b.ok) {
+      const keys = q.kind === 'fix' ? [q.date] : dayList(q.from, q.to);
+      if (isObj(s.appr) && keys.some(k => s.appr[k.slice(0, 7)])) return send(res, 409, { ok: false, err: 'That month is approved by the supervisor. Reopen it first.' });
+      if (!isObj(s.days)) s.days = {};
+      if (q.kind === 'fix') {
+        const d = isObj(s.days[q.date]) ? s.days[q.date] : {}; d[q.slot] = q.time; d.man = Object.assign(isObj(d.man) ? d.man : {}, { [q.slot]: 1 }); if (d.note === undefined) d.note = ''; s.days[q.date] = d;
+      } else {
+        const wd = Array.isArray(STATE.db.cfg.workDays) ? STATE.db.cfg.workDays : [1, 2, 3, 4], hol = STATE.db.cfg.holidays || {};
+        for (const k of keys) {
+          if (!wd.includes(dow(k)) || hol[k]) continue;
+          const d = isObj(s.days[k]) ? s.days[k] : {};
+          if (FIELDS.some(f => d[f])) { skipped.push(dlabel(k)); continue; }
+          d.note = LEAVE_T[q.type] || 'LEAVE'; s.days[k] = d;
+        }
+      }
+    }
+    q.status = b.ok ? 'approved' : 'declined'; q.by = role === 'sup' ? supName : 'Admin'; q.decidedAt = Date.now(); q.note = String(b.note || '').trim().slice(0, 200);
+    STATE.rev++; await persist();
+    audit(who, q.sid, (q.date || q.from).slice(0, 7), 'request', REQ_KIND[q.kind] + (b.ok ? ' approved: ' : ' declined: ') + reqText(q) + (q.note ? ' · Note: ' + q.note : '') + (skipped.length ? ' · Skipped days with punches: ' + skipped.join(', ') : ''));
+    return send(res, 200, { ok: true, rev: STATE.rev, req: q, skipped });
   }
   if (r === 'sup/approve' && req.method === 'POST') {
     if (role !== 'sup') return send(res, 403, { ok: false, err: 'Only the supervisor can approve a month.' });
@@ -368,7 +457,7 @@ async function api(req, res, u) {
     const removed = Object.keys(STATE.db.students).filter(id => !db.students[id]);
     const before = STATE.db; STATE.db = db; STATE.rev++; await persist();
     try { auditDiff(before, db, who); } catch (e) { console.error('Could not record the change history:', e.message); }
-    for (const id of removed) await store.delPhotos(id + '|').catch(e => console.error('Could not delete photos:', e.message));
+    for (const id of removed) { await store.delPhotos(id + '|').catch(e => console.error('Could not delete photos:', e.message)); if (STATE.links && STATE.links[id]) { delete STATE.links[id]; await persist(); } }
     return send(res, 200, { rev: STATE.rev });
   }
   if (r === 'admin/credentials' && req.method === 'POST') {
@@ -395,6 +484,17 @@ async function api(req, res, u) {
     const was = !!STATE.lockDevices; STATE.lockDevices = !!b.on; await persist();
     if (was !== STATE.lockDevices) audit(who, '', '', 'device', 'Device lock turned ' + (STATE.lockDevices ? 'on' : 'off'));
     return send(res, 200, { ok: true, lock: STATE.lockDevices });
+  }
+  if (r === 'admin/student-link' && req.method === 'GET') { const sid = String(u.query.sid || ''); return send(res, 200, { token: (STATE.links || {})[sid] || '' }); }
+  if (r === 'admin/student-link' && req.method === 'POST') {
+    const b = await body(req, 2e3), st = STATE.db.students[b.sid]; if (!st) return send(res, 400, { ok: false, err: 'Pick a student' });
+    STATE.links = isObj(STATE.links) ? STATE.links : {};
+    const had = !!STATE.links[b.sid];
+    if (b.off) { delete STATE.links[b.sid]; await persist(); audit(who, b.sid, '', 'link', 'Personal link turned off'); return send(res, 200, { ok: true, token: '' }); }
+    if (had && !b.renew) return send(res, 200, { ok: true, token: STATE.links[b.sid] });
+    STATE.links[b.sid] = crypto.randomBytes(18).toString('base64url'); await persist();
+    audit(who, b.sid, '', 'link', had ? 'Made a new personal link (the old one stopped working)' : 'Made a personal link');
+    return send(res, 200, { ok: true, token: STATE.links[b.sid] });
   }
   if (r === 'admin/supervisor' && req.method === 'GET') return send(res, 200, isObj(STATE.sup) ? { set: true, u: STATE.sup.u, name: STATE.sup.name } : { set: false });
   if (r === 'admin/supervisor' && req.method === 'POST') {

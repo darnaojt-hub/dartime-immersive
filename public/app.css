@@ -336,6 +336,40 @@ td.tm.miss input{border-color:rgba(255,179,64,.75)!important;border-style:dashed
   body.print-all .dtr-all .dtr-pair:last-child{break-after:auto;page-break-after:auto}
 }
 
+/* requests from students (admin and supervisor) */
+.reqs{margin:0 0 16px;padding:12px 14px;border-radius:var(--r-lg);border:1px solid var(--neon-line);background:var(--neon-soft)}
+.reqs .miss-h{color:var(--neon-2)}
+.reqs ul{list-style:none;margin:0;padding:0}
+.reqs li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--border)}
+.reqs li:first-child{border-top:0}
+.reqs .nm small{display:block;color:var(--text-2);font-size:12.5px;margin-top:2px}
+body.is-sup .reqs .btn{display:inline-flex!important}
+/* the student's own page */
+body.is-student .tabs,body.is-student #lockBtn,body.is-student .saved{display:none!important}
+.me-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.me-id{display:flex;align-items:center;gap:14px}
+.me-id h2{margin:0;font:700 clamp(20px,3vw,26px) var(--font-display)}
+.me-id p{margin:2px 0 0}
+#view-me > * + *{margin-top:clamp(14px,2vw,20px)}
+.me-actions{flex-wrap:wrap}
+.me-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 4px 12px}
+.me-appr{color:#04210f!important;background:var(--neon)!important;border-color:transparent!important;display:inline-flex;gap:6px;align-items:center}
+.me-appr .i{width:14px;height:14px}
+.me-log td{padding:10px 8px;font-variant-numeric:tabular-nums;color:var(--text)}
+.me-log .dash{color:var(--text-3)}
+.me-log td.nt{color:var(--text-2);font-size:13px}
+.me-log td.tm.miss{color:#ffd38a}
+.me-log .mk{font-style:normal;color:var(--gold)}
+.pill.pend{background:rgba(255,179,64,.14);border-color:rgba(255,179,64,.45);color:#ffd38a}
+.myreqs{list-style:none;margin:0;padding:0}
+.myreqs li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 2px;border-bottom:1px solid var(--border)}
+.myreqs li:last-child{border-bottom:0}
+.myreqs .nm small{display:block;color:var(--text-2);font-size:12.5px;margin-top:2px}
+.myreqs .h-empty{color:var(--text-3);display:block}
+@media (max-width:640px){.me-actions .btn{flex:1 1 100%}}
+.st.bad{background:var(--bad-soft);color:var(--bad)}
+.st.pend{background:rgba(255,179,64,.14);color:#ffd38a}
+
 /* admin: manual time entry */
 #manualCard .man-lead{margin:-4px 0 14px}
 #manualCard .field{margin-bottom:14px}
@@ -902,7 +936,7 @@ table.stu td.c-req{width:7.5em}table.stu td.c-end{width:10.5em}
   :root,[data-theme]{color-scheme:light!important}
   html,body{background:#fff!important}
   body{color:#000}
-  .bgfx,.no-print,.nav,.toasts,.modal,#view-punch,#view-log,#view-students,#view-settings{display:none!important}
+  .bgfx,.no-print,.nav,.toasts,.modal,#view-punch,#view-log,#view-students,#view-settings,#view-me{display:none!important}
   .app{padding:0!important;max-width:none}
   main{margin:0}
   .glass,.card{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

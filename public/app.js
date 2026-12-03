@@ -43,7 +43,11 @@ const CFG = {
   required:540, daily:8, floor:'06:00', cap:'', lunch:60, autoOut:'14:00', autoGap:10, workDays:[1,2,3,4], wdv:3,
   oh:'6:00 AM – 12:00 NN, 1:00 PM – 5:00 PM', supName:'', supTitle:''
 };
-const TKEY = 'dartime-session', DKEY = 'dartime-device';
+const TKEY = 'dartime-session', DKEY = 'dartime-device', ME_KEY = 'dartime-me';
+const meTok = () => { try { return localStorage.getItem(ME_KEY) || ''; } catch (e) { return ''; } };
+/* a personal link (#me=…) opens that student's own page on their phone, and is remembered there */
+(() => { const m = location.hash.match(/[#&]me=([A-Za-z0-9_-]{20,})/); if (!m) return; try { localStorage.setItem(ME_KEY, m[1]); } catch (e) {} try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} })();
+let STUDENT = false, ME = null;
 let DEVLOCK = false, DEVOK = true, KIOSKS = -1;
 const devKey = () => { try { return localStorage.getItem(DKEY) || ''; } catch (e) { return ''; } };
 let BUILD = '', updateReady = false, kStats = null, kStatsAt = 0;
@@ -62,7 +66,8 @@ function normalize(o) {
   if (!(o.cfg && o.cfg.wdv >= 3)) { cfg.wdv = 3; const w = JSON.stringify(cfg.workDays); if (w === '[1,2,3,4,5]' || w === '[0,5,6]') cfg.workDays = [1,2,3,4]; }
   const st = {};
   for (const id in o.students) { const s = o.students[id]; if (s && typeof s === 'object') st[id] = {id, name:String(s.name || 'Student'), faces:Array.isArray(s.faces) ? s.faces : [], req:s.req || null, end:s.end || '', consent:!!s.consent, school:s.school || '', course:s.course || '', avatar:s.avatar || '', days:(s.days && typeof s.days === 'object') ? s.days : {}}; if (st[id] && s.appr && typeof s.appr === 'object' && !Array.isArray(s.appr) && Object.keys(s.appr).length) st[id].appr = s.appr; }
-  return {v:2, sample:!!o.sample, cfg, students:st};
+  cfg.holidays = Object.assign({}, cfg.holidays && typeof cfg.holidays === 'object' ? cfg.holidays : {});
+  return {v:2, sample:!!o.sample, cfg, students:st, reqs:(o.reqs && typeof o.reqs === 'object' && !Array.isArray(o.reqs)) ? o.reqs : {}};
 }
 function load() { try { const raw = localStorage.getItem(KEY); if (raw) { const d = normalize(JSON.parse(raw)); if (d) return d; } } catch (e) {} return seed(); }
 const jclone = o => JSON.parse(JSON.stringify(o));
@@ -72,6 +77,7 @@ async function api(path, opt) {
   if (o.json !== undefined) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(o.json); delete o.json; }
   if (TOKEN) o.headers.Authorization = 'Bearer ' + TOKEN;
   if (devKey()) o.headers['X-Device-Key'] = devKey();
+  if (/^me\b/.test(path) && meTok()) o.headers['X-Student-Token'] = meTok();
   let r; try { r = await fetch('api/' + path, o); } catch (e) { return {status:0, ok:false, j:{err:'Cannot reach the server. Check the internet connection.'}}; }
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!j || typeof j !== 'object') j = {};
@@ -207,7 +213,8 @@ function calc(d, live) {
   }
   return {total, complete};
 }
-const isWork = dt => C().workDays.includes(dt.getDay());
+const holOf = k => (C().holidays || {})[k] || '';
+const isWork = dt => C().workDays.includes(dt.getDay()) && !holOf(keyOf(dt));
 const underOf = (c, work) => (c.complete && work) ? Math.max(0, Math.round(C().daily*60 - c.total)) : 0;
 function issue(d, k) {
   const v = FIELDS.map(f => toMin(d[f])); let last = -1;
@@ -367,6 +374,7 @@ function askLogin() {
         setToken(r.j.token); ROLE = r.j.role === 'sup' ? 'sup' : 'admin'; SUPNAME = r.j.name || ''; isAdmin = true; lastAct = Date.now(); modalClose = null; closeModal(); applyLock(); finish(true);
         if (!await loadAdmin()) toast('Logged in, but the student data did not load. Please reload the page.', 'bad');
         toast(ROLE === 'sup' ? 'Welcome, ' + (SUPNAME || 'supervisor') + '. You can view and approve.' : 'Welcome, admin');
+        if (pendingReqs().length) setTimeout(() => toast(pendingReqs().length + (pendingReqs().length === 1 ? ' request from a student is' : ' requests from students are') + ' waiting on the Punch page', 'info'), 1200);
         if (ROLE === 'sup' && tab === 'punch') setTab('log');
         return;
       }
@@ -462,7 +470,7 @@ function renderBoard() {
   list.forEach(s => { for (const k in s.days) if (k >= since && missOut(s.days[k], k, tk)) miss.push([s, k]); });
   miss.sort((a, b) => b[1].localeCompare(a[1]));
   const missHTML = miss.length ? '<div class="miss"><div class="miss-h">' + icon('i-alert') + '<b>Missing Time out</b><span class="pill">' + miss.length + '</span></div><ul>' + miss.slice(0, 8).map(([s, k]) => '<li><span class="nm">' + esc(s.name) + '<small>' + esc(fdate(new Date(k + 'T00:00:00'))) + ' · Time in ' + f12(s.days[k].in) + '</small></span>' + (canEdit() && !apprOf(s, k.slice(0, 7)) ? '<button class="btn btn-quiet btn-sm" type="button" data-fix="' + s.id + '|' + k + '">' + icon('i-clock') + 'Add Time out</button>' : '') + '</li>').join('') + '</ul>' + (miss.length > 8 ? '<p class="muted">And ' + (miss.length - 8) + ' more in the Month log.</p>' : '') + '</div>' : '';
-  $('board').innerHTML = missHTML + '<ul class="blist">' + list.map(s => {
+  $('board').innerHTML = (REMOTE ? reqsHTML() : '') + missHTML + '<ul class="blist">' + list.map(s => {
     const d = s.days[tk] || {}, st = dayStatus(d), last = [...FIELDS].reverse().find(f => d[f]);
     const chips = FIELDS.filter(f => d[f]).map(f => '<button class="pchip" type="button" data-rm="' + s.id + '|' + tk + '|' + f + '" title="Remove this punch" aria-label="Remove ' + SLOTS[f][0] + ' at ' + f12(d[f]) + ' for ' + esc(s.name) + '"><span>' + SLOTS[f][0] + ' <b>' + f12(d[f]) + '</b>' + (d.man && d.man[f] ? ' <i class="mk" title="Typed by the admin">✎</i>' : '') + '</span>' + icon('i-x') + '</button>').join('');
     return '<li>' + avatarHTML(s, 'avs') + '<span class="nm">' + esc(s.name) + '<small>' + (last ? SLOTS[last][0] + ' · ' + f12(d[last]) : 'No punch yet') + '</small></span><span class="st ' + st[1] + '">' + st[0] + '</span><span class="hrs">' + (d.in ? fdur(calc(d, nowMin()).total) : '–') + '</span>' + (chips ? '<div class="pchips">' + chips + '</div>' : '') + '</li>';
@@ -472,6 +480,135 @@ function fixMissing(sid, k) {
   const sel = $('manSel'); sel.value = sid; sel.dataset.init = '1'; $('manDate').value = k; manType = 'out'; $('manTime').value = '';
   $('manTime').dataset.cleared = '1'; renderManual(); delete $('manTime').dataset.cleared; $('manualCard').scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'});
   setTimeout(() => { $('manTime').focus(); }, 350); toast('Type the Time out, then Save', 'info');
+}
+/* ---------- requests from students (corrections and leave): the admin or the supervisor decides ---------- */
+const reqLine = q => q.kind === 'fix' ? esc(fdate(new Date(q.date + 'T00:00:00'))) + ' · ' + SLOTS[q.slot][0] + ' <b>' + f12(q.time) + '</b>'
+  : esc(q.from === q.to ? fdate(new Date(q.from + 'T00:00:00')) : fdate(new Date(q.from + 'T00:00:00')) + ' to ' + fdate(new Date(q.to + 'T00:00:00'))) + ' · <b>' + (q.type === 'sick' ? 'Sick leave' : 'Leave') + '</b>';
+const pendingReqs = () => Object.values(DB.reqs || {}).filter(q => q.status === 'pending' && DB.students[q.sid]).sort((a, b) => a.at - b.at);
+function reqsHTML() {
+  const list = pendingReqs(); if (!list.length) return '';
+  return '<div class="reqs"><div class="miss-h">' + icon('i-file') + '<b>Requests from students</b><span class="pill">' + list.length + '</span></div><ul>' + list.map(q => '<li><span class="nm">' + esc(DB.students[q.sid].name) + ' · ' + (q.kind === 'fix' ? 'Correction' : 'Leave') + '<small>' + reqLine(q) + ' · “' + esc(q.reason) + '”</small></span><span class="row tight"><button class="btn btn-primary btn-sm" type="button" data-req-ok="' + esc(q.id) + '">' + icon('i-check') + 'Approve</button><button class="btn btn-quiet btn-sm" type="button" data-req-no="' + esc(q.id) + '">' + icon('i-x') + 'Decline</button></span></li>').join('') + '</ul></div>';
+}
+async function decideReq(id, ok) {
+  const q = (DB.reqs || {})[id]; if (!q) return;
+  const go = async note => {
+    const r = await api('admin/req/decide', {json:{id, ok, note}});
+    if (!r.ok || !r.j.ok) { toast(r.j.err || 'Could not save', 'bad'); return; }
+    if (syncT) { clearTimeout(syncT); await pushOps(); } await loadAdmin();
+    toast((ok ? 'Approved' : 'Declined') + ' for ' + q.name + (r.j.skipped && r.j.skipped.length ? '. Days that already had punches were left as they are: ' + r.j.skipped.join(', ') : ''), ok ? 'ok' : 'info');
+  };
+  if (ok) return go('');
+  openModal('<h2>Decline this request?</h2><p class="lead"><b>' + esc(q.name) + '</b> · ' + reqLine(q) + '</p><div class="field"><label for="rqNote">Note for the student (optional)</label><input id="rqNote" type="text" maxlength="200" placeholder="For example: no record of this"></div><div class="row"><button class="btn btn-danger" id="rqYes" type="button">' + icon('i-x') + 'Decline</button><button class="btn btn-quiet" id="rqNo" type="button">Cancel</button></div>');
+  $('rqNo').onclick = closeModal; $('rqYes').onclick = () => { const n = $('rqNote').value; closeModal(); go(n); };
+}
+/* ---------- personal "My hours" links ---------- */
+const meUrl = t => location.origin + location.pathname.replace(/[^/]*$/, '') + '#me=' + t;
+async function showLink(sid, renew) {
+  const s = DB.students[sid]; if (!s) return;
+  const r = await api('admin/student-link', {json:{sid, renew:!!renew}}); if (!r.ok || !r.j.token) { toast(r.j.err || 'Could not make the link', 'bad'); return; }
+  const url = meUrl(r.j.token);
+  openModal('<h2>My hours link for ' + esc(s.name) + '</h2><p class="lead">Send this link to ' + esc(s.name.split(' ')[0]) + ' only. It opens their own hours, DTR and requests on their phone, with no password. Anyone with the link can see their record, so keep it private.</p>' +
+    '<div class="field"><label for="lkUrl">Link</label><input id="lkUrl" type="text" readonly value="' + esc(url) + '"></div>' +
+    '<div class="row"><button class="btn btn-primary" id="lkCopy" type="button">' + icon('i-check') + 'Copy link</button>' + (navigator.share ? '<button class="btn btn-quiet" id="lkShare" type="button">' + icon('i-upload') + 'Share</button>' : '') + '<button class="btn btn-quiet" id="lkNew" type="button">' + icon('i-reset') + 'Make a new link</button><button class="btn btn-quiet" id="lkClose" type="button">Close</button></div>' +
+    '<p class="muted" style="margin-top:12px">Lost phone or shared by mistake? <b>Make a new link</b>: the old one stops working.</p>');
+  $('lkClose').onclick = closeModal;
+  $('lkCopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); } catch (e) { $('lkUrl').select(); document.execCommand && document.execCommand('copy'); toast('Link copied', 'ok'); } };
+  if ($('lkShare')) $('lkShare').onclick = () => navigator.share({title:'My hours · DARTime', text:'Your DARTime hours and DTR', url}).catch(() => {});
+  $('lkNew').onclick = () => { closeModal(); showLink(sid, true); };
+}
+/* ---------- holidays for everyone ---------- */
+function renderHolidays() {
+  const box = $('holList'); if (!box || !DB) return;
+  const h = C().holidays || {}, ks = Object.keys(h).sort();
+  box.innerHTML = ks.length ? ks.map(k => '<div class="snaprow"><span class="who">' + icon('i-calendar') + '<span>' + esc(fdate(new Date(k + 'T00:00:00'))) + ', ' + k.slice(0, 4) + '<small>' + esc(h[k]) + '</small></span></span><button class="btn btn-quiet btn-sm" type="button" data-hol-rm="' + k + '">' + icon('i-trash') + 'Remove</button></div>').join('') : '<p class="muted">No holidays added yet.</p>';
+}
+function addHoliday() {
+  const k = $('holDate').value, n = $('holName').value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !n) { toast('Pick the date and type the holiday name', 'bad'); return; }
+  C().holidays = Object.assign({}, C().holidays || {}, {[k]: n.slice(0, 60)}); save(); $('holDate').value = ''; $('holName').value = '';
+  renderHolidays(); renderDerived(); toast(n + ' added for everyone', 'ok');
+}
+/* ---------- the student's own page ---------- */
+async function loadMe() {
+  const r = await api('me');
+  if (r.status === 401) { try { localStorage.removeItem(ME_KEY); } catch (e) {} toast('This My hours link no longer works. Ask the admin for your new link.', 'bad'); return false; }
+  if (!r.ok || !r.j.ok) return !!ME;
+  ME = r.j;
+  DB = {v:2, sample:false, cfg:Object.assign({}, CFG, ME.cfg || {}), students:{[ME.sid]:{id:ME.sid, name:ME.name, school:ME.school, course:ME.course, req:ME.req, end:ME.end, avatar:ME.avatar, faces:[], consent:true, days:ME.days || {}, appr:ME.appr}}, reqs:{}};
+  DB.cfg.holidays = ME.holidays || {}; selId = ME.sid;
+  return true;
+}
+function enterStudent() {
+  STUDENT = true; document.body.classList.add('is-student');
+  if (cam.stream) stopCamera();
+  setTab('me', true); renderMe();
+  setInterval(async () => { if (!document.hidden && await loadMe()) renderMe(); }, 60000);
+}
+function renderMe() {
+  if (!ME) return;
+  const s = cur(); if (!s) return;
+  $('meName').textContent = ME.name; $('meSub').textContent = [ME.school, ME.course].filter(Boolean).join(' · ') || 'OJT · DAR Batangas';
+  $('meAv').innerHTML = avatarHTML(s, 'avs');
+  $('meProg').innerHTML = progressHTML(s);
+  const v = $('meProg').querySelector('.ring .val'); if (v) requestAnimationFrame(() => requestAnimationFrame(() => { v.style.strokeDashoffset = v.dataset.to; }));
+  setText($('meMonth'), monthLabel());
+  const tk = ME.today || keyOf(nowPH()), dim = new Date(view.y, view.m + 1, 0).getDate(), pend = {};
+  (ME.reqs || []).filter(q => q.status === 'pending').forEach(q => { if (q.kind === 'fix') pend[q.date] = 1; else { for (let d = new Date(q.from + 'T00:00:00'); keyOf(d) <= q.to; d = addDays(d, 1)) pend[keyOf(d)] = 1; } });
+  let html = '', mins = 0;
+  for (let n = 1; n <= dim; n++) {
+    const dt = new Date(view.y, view.m, n), k = dkey(view.y, view.m, n); if (k > tk) break;
+    const d = s.days[k] || {}, work = isWork(dt), c = calc(d, k === tk ? nowMin() : null), hol = holOf(k);
+    mins += c.total || 0;
+    const note = d.note || (hol ? 'Holiday: ' + hol : work ? '' : DOWN[dt.getDay()]);
+    const miss = missOut(d, k, tk), note2 = miss && !d.note ? 'No Time out. Use Request a correction.' : note;
+    html = '<tr class="' + (work ? '' : 'off') + (k === tk ? ' today' : '') + '"><th scope="row"><span>' + n + '<small>' + DOWS[dt.getDay()] + '</small></span></th>' +
+      FIELDS.map(f => '<td class="tm' + (f === 'out' && miss ? ' miss' : '') + '" data-l="' + SLOTS[f][0] + '">' + (d[f] ? f12(d[f]) + (d.man && d.man[f] ? ' <i class="mk" title="Typed or corrected by the admin">✎</i>' : '') : '<span class="dash">–</span>') + '</td>').join('') +
+      '<td class="hrs" data-l="Hours">' + (c.total ? fdur(c.total) : '') + '</td><td class="nt" data-l="Remarks">' + esc(note2) + (pend[k] ? ' <span class="pill pend">Request waiting</span>' : '') + '</td></tr>' + html;
+  }
+  $('meBody').innerHTML = html || '<tr><td colspan="7"><div class="empty-state">' + icon('i-calendar') + '<b>Nothing yet this month</b></div></td></tr>';
+  setText($('meTotal'), 'Month total · ' + fdur(mins));
+  const a = apprOf(s, viewYm()); $('meAppr').hidden = !a; if (a) $('meAppr').innerHTML = icon('i-check') + '<span>Approved by ' + esc(a.by || 'the supervisor') + '</span>';
+  const st = {pending:['Waiting', 'pend'], approved:['Approved', 'on'], declined:['Declined', 'bad'], cancelled:['Cancelled', '']};
+  $('meReqs').innerHTML = (ME.reqs || []).length ? ME.reqs.map(q => '<li><span class="nm">' + (q.kind === 'fix' ? 'Correction' : 'Leave') + '<small>' + reqLine(q) + ' · “' + esc(q.reason) + '”' + (q.note ? ' · Reply: ' + esc(q.note) : '') + '</small></span><span class="row tight"><span class="st ' + st[q.status][1] + '">' + st[q.status][0] + '</span>' + (q.status === 'pending' ? '<button class="btn btn-quiet btn-sm" type="button" data-req-cancel="' + esc(q.id) + '">Cancel</button>' : '') + '</span></li>').join('') : '<li class="h-empty">No requests yet.</li>';
+}
+function meForm(kind) {
+  const tk = ME ? ME.today : keyOf(nowPH()), min = keyOf(addDays(new Date(tk + 'T00:00:00'), -60));
+  const fix = kind === 'fix';
+  openModal('<h2>' + (fix ? 'Request a correction' : 'File a leave') + '</h2><p class="lead">' + (fix ? 'Forgot to punch, or punched the wrong type? Tell the admin the right time. It is added once the admin or your supervisor approves.' : 'Your leave days are marked on your DTR once the admin or your supervisor approves.') + '</p>' +
+    (fix ? '<div class="form two"><div class="field"><label for="rqDate">Date</label><input id="rqDate" type="date" min="' + min + '" max="' + tk + '" value="' + tk + '"></div><div class="field"><label for="rqTime">Correct time</label><input id="rqTime" type="time"></div></div>' +
+      '<div class="field"><span class="lbl" id="rqSlotL">Punch type</span><div class="seg man-seg" role="radiogroup" aria-labelledby="rqSlotL" id="rqSlot">' + FIELDS.map((f, i) => '<button type="button" role="radio" data-m="' + f + '" aria-checked="' + (i === 3) + '">' + SLOTS[f][0] + '</button>').join('') + '</div></div>'
+    : '<div class="form two"><div class="field"><label for="rqFrom">First day</label><input id="rqFrom" type="date" min="' + min + '" value="' + tk + '"></div><div class="field"><label for="rqTo">Last day</label><input id="rqTo" type="date" min="' + min + '" value="' + tk + '"></div></div>' +
+      '<div class="field"><span class="lbl" id="rqTypeL">Type</span><div class="seg man-seg" role="radiogroup" aria-labelledby="rqTypeL" id="rqType"><button type="button" role="radio" data-m="sick" aria-checked="true">Sick leave</button><button type="button" role="radio" data-m="vacation" aria-checked="false">Leave</button><button type="button" role="radio" data-m="other" aria-checked="false">Other</button></div></div>') +
+    '<div class="field"><label for="rqWhy">Reason</label><input id="rqWhy" type="text" maxlength="300" placeholder="' + (fix ? 'For example: forgot to time out' : 'For example: fever, school activity') + '"></div>' +
+    '<p class="err" id="rqErr" role="alert"></p><div class="row"><button class="btn btn-primary" id="rqSend" type="button">' + icon('i-check') + 'Send request</button><button class="btn btn-quiet" id="rqCancel" type="button">Cancel</button></div>');
+  const seg = $(fix ? 'rqSlot' : 'rqType');
+  seg.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
+  $('rqCancel').onclick = closeModal;
+  $('rqSend').onclick = async () => {
+    const pick = seg.querySelector('[aria-checked="true"]').dataset.m, why = $('rqWhy').value.trim();
+    const body = fix ? {kind:'fix', date:$('rqDate').value, slot:pick, time:$('rqTime').value, reason:why} : {kind:'leave', from:$('rqFrom').value, to:$('rqTo').value, type:pick, reason:why};
+    if (fix && !body.time) { $('rqErr').textContent = 'Type the correct time'; return; }
+    if (why.length < 3) { $('rqErr').textContent = 'Please write a short reason'; return; }
+    $('rqSend').disabled = true;
+    const r = await api('me/request', {json:body});
+    if (!r.ok || !r.j.ok) { $('rqSend').disabled = false; $('rqErr').textContent = r.j.err || 'Could not send. Please try again.'; return; }
+    ME = r.j; await loadMe(); closeModal(); renderMe(); toast('Request sent. You will see the answer here.', 'ok');
+  };
+}
+function printMe() {
+  renderDTR(); setTab('dtr'); const old = document.title; document.title = fileBase(cur());
+  const back = () => { document.title = old; setTab('me'); window.removeEventListener('afterprint', back); };
+  window.addEventListener('afterprint', back); setTimeout(() => window.print(), 120);
+}
+/* ---------- install as an app (Android, Chrome, Edge); iPhone: Add to Home Screen ---------- */
+let installEvt = null;
+const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function renderInstall() { document.querySelectorAll('.install-btn').forEach(b => { b.hidden = standalone() || !(installEvt || isIOS()); }); }
+async function doInstall() {
+  if (installEvt) { installEvt.prompt(); try { const c = await installEvt.userChoice; if (c && c.outcome === 'accepted') toast('DARTime is installed. Open it from your home screen.', 'ok'); } catch (e) {} installEvt = null; renderInstall(); return; }
+  openModal('<h2>Install DARTime</h2><p class="lead">On iPhone or iPad, open this page in <b>Safari</b>, tap <b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>.</p><div class="row"><button class="btn btn-primary" id="insOk" type="button">OK</button></div>');
+  $('insOk').onclick = closeModal;
 }
 /* admin: take back a wrong punch (wrong type, wrong person, by mistake) */
 function removePunch(sid, k, f, after) {
@@ -592,7 +729,7 @@ function renderLog() {
     html += '<tr class="' + (work ? '' : 'off') + (has ? '' : ' nodata') + (k === tk ? ' today' : '') + '"><th scope="row"><span>' + n + '<small>' + DOWS[dt.getDay()] + (k === tk ? ' · Today' : '') + '</small></span><button class="link addt" type="button" data-open="1">Add times</button></th>' +
       FIELDS.map(f => '<td class="tm' + (d.man && d.man[f] && d[f] ? ' man' : '') + (f === 'out' && missOut(d, k, tk) ? ' miss' : '') + '" data-l="' + SLOTS[f][0] + '"' + (d.man && d.man[f] && d[f] ? ' title="Typed by the admin"' : f === 'out' && missOut(d, k, tk) ? ' title="Missing Time out"' : '') + '><input type="time" data-k="' + k + '" data-f="' + f + '" value="' + esc(d[f] || '') + '" aria-label="' + SLOTS[f][0] + ', day ' + n + '"></td>').join('') +
       '<td class="hrs" data-l="Hours" id="h-' + k + '"></td><td class="ph-cell" data-l="Photos" id="ph-' + k + '"></td>' +
-      '<td class="nt" data-l="Remarks"><input type="text" list="noteOpts" data-k="' + k + '" data-f="note" value="' + esc(d.note || '') + '" aria-label="Remarks, day ' + n + '" placeholder="' + (work ? '' : DOWN[dt.getDay()]) + '"></td>' +
+      '<td class="nt" data-l="Remarks"><input type="text" list="noteOpts" data-k="' + k + '" data-f="note" value="' + esc(d.note || '') + '" aria-label="Remarks, day ' + n + '" placeholder="' + esc(holOf(k) ? 'Holiday: ' + holOf(k) : work ? '' : DOWN[dt.getDay()]) + '"></td>' +
       '<td class="clr"><button class="x" type="button" data-clear="' + k + '" aria-label="Clear day ' + n + '" title="Clear this day">' + icon('i-x') + '</button></td></tr>';
   }
   $('logBody').innerHTML = html;
@@ -633,6 +770,7 @@ function dtrRows(s) {
     const dt = new Date(view.y, view.m, n), d = s.days[dkey(view.y, view.m, n)], work = isWork(dt), has = d && FIELDS.some(f => d[f]);
     if (has) { const c = calc(d), u = underOf(c, work); rows.push({n, kind:'time', t:FIELDS.map(f => f12(d[f])), uh:u ? Math.floor(u/60) : '', um:u ? u%60 : '', total:c.total}); }
     else if (d && d.note) rows.push({n, kind:'span', text:d.note.toUpperCase(), total:0});
+    else if (holOf(dkey(view.y, view.m, n))) rows.push({n, kind:'span', text:'HOLIDAY', total:0});
     else if (!work) rows.push({n, kind:'span', text:DOWN[dt.getDay()], total:0});
     else rows.push({n, kind:'blank', total:0});
   }
@@ -670,7 +808,7 @@ function renderStudents() {
     '<td class="c-req" data-l="Required hours"><input type="number" min="1" inputmode="numeric" data-sid="' + s.id + '" data-f="req" value="' + (s.req || '') + '" placeholder="' + C().required + '" aria-label="Required hours of ' + esc(s.name) + '"></td>' +
     '<td class="c-end" data-l="OJT end date"><input type="date" data-sid="' + s.id + '" data-f="end" value="' + esc(s.end || '') + '" aria-label="OJT end date of ' + esc(s.name) + '"></td>' +
     '<td class="c-act"><div class="acts">' + actBtn(s, 'upload', 'i-upload', 'Photos', 'Upload face photos') + actBtn(s, 'cam', 'i-camera', 'Camera', 'Register face with the camera') +
-    (s.faces.length ? actBtn(s, 'reset', 'i-reset', 'Reset face', 'Clear face data') : '') + actBtn(s, 'del', 'i-trash', 'Delete', 'Delete student', 'btn-danger') + '</div></td></tr>').join('');
+    (REMOTE ? actBtn(s, 'link', 'i-key', 'My hours link', 'Personal link to see their own hours') : '') + (s.faces.length ? actBtn(s, 'reset', 'i-reset', 'Reset face', 'Clear face data') : '') + actBtn(s, 'del', 'i-trash', 'Delete', 'Delete student', 'btn-danger') + '</div></td></tr>').join('');
 }
 function renderSettings() {
   const P = C();
@@ -754,9 +892,10 @@ function moveInk(instant) {
 addEventListener('resize', () => { moveInk(true); if (tab === 'dtr') fitDTR(); }, {passive:true});
 function setTab(t, first) {
   if (isSup() && (t === 'students' || t === 'settings')) t = 'log';
+  if (STUDENT && t !== 'dtr') t = 'me';
   const changed = tab !== t; tab = t;
   document.querySelectorAll('.tabs button').forEach(b => { const on = b.dataset.tab === t; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
-  ['punch','log','dtr','students','settings'].forEach(v => { $('view-' + v).hidden = v !== t; });
+  ['punch','log','dtr','students','settings','me'].forEach(v => { $('view-' + v).hidden = v !== t; });
   const v = $('view-' + t);
   if (!first && changed && !REDUCE) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   if (changed && !first) window.scrollTo({top:0, behavior:'auto'});
@@ -765,7 +904,7 @@ function setTab(t, first) {
     if (t !== 'punch' && (cam.stream || cam.starting) && !cam.enroll) { if (cam.stream) stopCamera(); else cam.cancel = true; cam.resume = true; }
     else if (t === 'punch' && cam.resume) { cam.resume = false; cam.cancel = false; startCamera(); }
   }
-  if (t === 'settings') { loadDevices().catch(() => {}); loadSnaps(); loadSup(); loadAllHistory(); fx.stagger(document.querySelector('.settings-grid')); }
+  if (t === 'settings') { loadDevices().catch(() => {}); loadSnaps(); loadSup(); loadAllHistory(); renderHolidays(); fx.stagger(document.querySelector('.settings-grid')); }
   if (t === 'log') loadHistorySoon();
   if (t === 'log') renderLog(); if (t === 'dtr') { renderDTR(); idle(() => loadXLSX().catch(() => {})); } renderMonthTotals();
 }
@@ -1566,6 +1705,9 @@ async function init() {
   rovingRadio($('manType'), 'button', b => { manType = b.dataset.m; renderManual(); });
   $('learnBtn').onclick = learnFace;
   $('board').addEventListener('click', e => {
+    const ro = e.target.closest('[data-req-ok]'), rn = e.target.closest('[data-req-no]');
+    if (ro && isAdmin) { ro.disabled = true; decideReq(ro.dataset.reqOk, true); return; }
+    if (rn && isAdmin) { decideReq(rn.dataset.reqNo, false); return; }
     const fx2 = e.target.closest('[data-fix]'); if (fx2 && canEdit()) { const p = fx2.dataset.fix.split('|'); fixMissing(p[0], p[1]); return; }
     const b = e.target.closest('[data-rm]'); if (!b || !canEdit()) return; const p = b.dataset.rm.split('|'); removePunch(p[0], p[1], p[2]);
   });
@@ -1598,6 +1740,7 @@ async function init() {
     const b = e.target.closest('button[data-act]'); if (!b || !isAdmin) return; const id = b.dataset.sid, s = DB.students[id]; if (!s) return;
     if (b.dataset.act === 'upload') { rowTarget = id; $('rowFile').click(); }
     else if (b.dataset.act === 'cam') startEnroll(id, true);
+    else if (b.dataset.act === 'link') showLink(id);
     else if (b.dataset.act === 'reset') { s.faces = []; save(); renderAll(); toast('Face data cleared for ' + s.name); }
     else if (b.dataset.act === 'del') {
       if (armed !== id) { armed = id; b.classList.add('armed'); b.lastChild.textContent = 'Tap again to delete'; b.setAttribute('aria-label', 'Tap again to delete ' + s.name); clearTimeout(armTimer); armTimer = setTimeout(() => { armed = null; renderStudents(); }, 4000); return; }
@@ -1642,10 +1785,21 @@ async function init() {
   document.addEventListener('pointerdown', () => { lastAct = Date.now(); }, {passive:true});
   setInterval(() => { if (isAdmin && Date.now() - lastAct > 30 * 60 * 1000) doLogout('Admin logged out after 30 minutes without activity'); }, 10000);
   setInterval(pullAdmin, 10000);
-  setInterval(() => { if (REMOTE && !isAdmin && !cam.enroll) loadKiosk(); refreshLock(); }, 60000);
+  setInterval(() => { if (STUDENT) return; if (REMOTE && !isAdmin && !cam.enroll) loadKiosk(); refreshLock(); }, 60000);
   setInterval(() => { if (safeToUpdate()) location.reload(); }, 5000);
 
   if (REMOTE) await restoreSession();
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; renderInstall(); });
+  document.querySelectorAll('.install-btn').forEach(b => { b.onclick = doInstall; }); renderInstall();
+  $('holAdd').onclick = addHoliday;
+  $('holList').addEventListener('click', e => { const b = e.target.closest('[data-hol-rm]'); if (!b || !canEdit()) return; const h = Object.assign({}, C().holidays || {}); delete h[b.dataset.holRm]; C().holidays = h; save(); renderHolidays(); renderDerived(); toast('Holiday removed'); });
+  $('meFix').onclick = () => meForm('fix'); $('meLeave').onclick = () => meForm('leave'); $('mePrint').onclick = printMe;
+  $('mePrev').onclick = () => { const d = new Date(view.y, view.m - 1, 1); view = {y:d.getFullYear(), m:d.getMonth()}; renderMe(); };
+  $('meNext').onclick = () => { const d = new Date(view.y, view.m + 1, 1), n = nowPH(); if (d > new Date(n.getFullYear(), n.getMonth(), 1)) return; view = {y:d.getFullYear(), m:d.getMonth()}; renderMe(); };
+  $('meOut').onclick = () => { try { localStorage.removeItem(ME_KEY); } catch (e) {} location.reload(); };
+  $('meReqs').addEventListener('click', async e => { const b = e.target.closest('[data-req-cancel]'); if (!b) return; b.disabled = true; const r = await api('me/request/cancel', {json:{id:b.dataset.reqCancel}}); if (r.ok && r.j.ok) { ME = r.j; await loadMe(); renderMe(); toast('Request cancelled'); } else { b.disabled = false; toast(r.j.err || 'Could not cancel', 'bad'); } });
+  if (REMOTE && meTok() && !isAdmin && await loadMe()) { renderClock(); setInterval(renderClock, 1000); enterStudent(); return; }
   showDevBlock();
   renderAll(); setTab('punch', true);
   let lastDay = keyOf(nowPH()), tick = 0;

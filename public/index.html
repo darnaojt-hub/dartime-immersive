@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=4.6.1">
+<link rel="stylesheet" href="app.css?v=4.7.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -347,6 +347,7 @@
           <div class="card-h"><h2><svg class="i"><use href="#i-sparkles"/></svg>This device</h2></div>
           <p class="muted">These choices are saved only on this phone, tablet or computer.</p>
           <label class="switch"><input type="checkbox" id="voiceSw"><span class="sw" aria-hidden="true"></span><span>Speak the result out loud <small>Says the name and what was recorded, after the first tap on the screen.</small></span></label>
+          <div class="row"><button class="btn btn-quiet install-btn" type="button" hidden><svg class="i"><use href="#i-download"/></svg>Install DARTime as an app</button></div>
           <div class="field"><span class="lbl" id="fxLbl">Motion and effects</span>
             <div class="seg" role="radiogroup" aria-labelledby="fxLbl" id="fxSeg">
               <button type="button" role="radio" data-fx-set="auto">Automatic</button><button type="button" role="radio" data-fx-set="full">Full</button><button type="button" role="radio" data-fx-set="lite">Lite</button>
@@ -362,6 +363,16 @@
             <div class="field"><label for="admP">New password</label><input id="admP" type="password" autocomplete="new-password" minlength="6"><small>At least 6 characters.</small></div>
           </form>
           <div class="row"><button class="btn btn-primary" id="admSave" type="button"><svg class="i"><use href="#i-key"/></svg>Save admin login</button></div>
+        </div>
+        <div class="glass card" id="holCard">
+          <div class="card-h"><h2><svg class="i"><use href="#i-calendar"/></svg>Holidays</h2><span class="pill">For everyone</span></div>
+          <p class="muted">Add a holiday once: every student's DTR shows HOLIDAY that day, and no hours are expected.</p>
+          <div class="form two">
+            <div class="field"><label for="holDate">Date</label><input id="holDate" type="date"></div>
+            <div class="field"><label for="holName">Name</label><input id="holName" type="text" maxlength="60" placeholder="For example: Christmas Day"></div>
+          </div>
+          <div class="row"><button class="btn btn-primary" id="holAdd" type="button"><svg class="i"><use href="#i-calendar"/></svg>Add holiday</button></div>
+          <div class="snaplist" id="holList"></div>
         </div>
         <div class="glass card" id="snapCard" hidden>
           <div class="card-h"><h2><svg class="i"><use href="#i-shield"/></svg>Daily backups</h2><span class="pill">Last 30 kept</span></div>
@@ -400,12 +411,47 @@
         </div>
       </div>
     </section>
+    <section class="view" id="view-me" hidden aria-label="My hours">
+      <div class="glass card me-head">
+        <div class="me-id"><span id="meAv"></span><div><h2 id="meName"></h2><p class="muted" id="meSub"></p></div></div>
+        <div class="row tight">
+          <button class="btn btn-primary install-btn" type="button" hidden><svg class="i"><use href="#i-download"/></svg>Install app</button>
+          <button class="btn btn-quiet" id="meOut" type="button"><svg class="i"><use href="#i-out"/></svg>Sign out</button>
+        </div>
+      </div>
+      <div class="glass card prog" id="meProg"></div>
+      <div class="row me-actions">
+        <button class="btn btn-primary" id="meFix" type="button"><svg class="i"><use href="#i-clock"/></svg>Request a correction</button>
+        <button class="btn btn-quiet" id="meLeave" type="button"><svg class="i"><use href="#i-calendar"/></svg>File a leave</button>
+        <button class="btn btn-quiet" id="mePrint" type="button"><svg class="i"><use href="#i-printer"/></svg>Print my DTR</button>
+      </div>
+      <div class="glass card tablecard me-card">
+        <div class="me-bar">
+          <div class="monthnav">
+            <button class="iconbtn" type="button" id="mePrev" aria-label="Previous month"><svg class="i"><use href="#i-chev-l"/></svg></button>
+            <span class="month" id="meMonth" aria-live="polite"></span>
+            <button class="iconbtn" type="button" id="meNext" aria-label="Next month"><svg class="i"><use href="#i-chev-r"/></svg></button>
+          </div>
+          <span class="grow"></span>
+          <span class="pill me-appr" id="meAppr" hidden></span>
+          <span class="pill pill-strong" id="meTotal"></span>
+        </div>
+        <table class="log me-log">
+          <thead><tr><th scope="col">Day</th><th scope="col">Time in</th><th scope="col">Lunch out</th><th scope="col">Lunch in</th><th scope="col">Time out</th><th scope="col">Hours</th><th scope="col">Remarks</th></tr></thead>
+          <tbody id="meBody"></tbody>
+        </table>
+      </div>
+      <div class="glass card">
+        <div class="card-h"><h2><svg class="i"><use href="#i-file"/></svg>My requests</h2></div>
+        <ul class="myreqs" id="meReqs"></ul>
+      </div>
+    </section>
   </main>
 
 </div>
 
 <div class="modal" id="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="app.js?v=4.6.1" defer></script>
+<script src="app.js?v=4.7.0" defer></script>
 </body>
 </html>
