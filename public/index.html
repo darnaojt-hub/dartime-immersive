@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=4.6.0">
+<link rel="stylesheet" href="app.css?v=4.6.1">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -365,7 +365,7 @@
         </div>
         <div class="glass card" id="snapCard" hidden>
           <div class="card-h"><h2><svg class="i"><use href="#i-shield"/></svg>Daily backups</h2><span class="pill">Last 30 kept</span></div>
-          <p class="muted">The server saves a copy of every student, time and setting each day, and before any restore or erase. Download one to keep it safe, or restore it if something went wrong.</p>
+          <p class="muted">The server saves a copy of every student, time and setting each day, and before any restore or erase. <b>Excel</b> gives you a readable copy (a summary, all records, and one sheet per student). <b>Restore file</b> is only for putting the data back.</p>
           <div class="snaplist" id="snapList"></div>
           <div class="row"><button class="btn btn-primary" id="snapNow" type="button"><svg class="i"><use href="#i-db"/></svg>Back up now</button></div>
         </div>
@@ -387,9 +387,10 @@
         </div>
         <div class="glass card">
           <div class="card-h"><h2><svg class="i"><use href="#i-db"/></svg>Backup</h2></div>
-          <p class="muted">The backup file holds students, face data and times, but not the punch photos. Keep it private, because it contains face data.</p>
+          <p class="muted"><b>Download as Excel</b> to read or print the records. The <b>restore file</b> (.json) is what DARTime needs to put everything back, including face data, so keep it private. Punch photos are in neither.</p>
           <div class="row">
-            <button class="btn btn-primary" id="bk-dl" type="button"><svg class="i"><use href="#i-download"/></svg>Download backup</button>
+            <button class="btn btn-primary" id="bk-xl" type="button"><svg class="i"><use href="#i-download"/></svg>Download as Excel</button>
+            <button class="btn btn-quiet" id="bk-dl" type="button"><svg class="i"><use href="#i-db"/></svg>Download restore file</button>
             <label class="btn btn-quiet" tabindex="0" role="button" id="bkLbl"><svg class="i"><use href="#i-upload"/></svg>Restore from file<input id="bk-file" type="file" accept="application/json,.json" hidden></label>
           </div>
           <div class="danger">
@@ -405,6 +406,6 @@
 
 <div class="modal" id="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="app.js?v=4.6.0" defer></script>
+<script src="app.js?v=4.6.1" defer></script>
 </body>
 </html>

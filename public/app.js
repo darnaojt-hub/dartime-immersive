@@ -1374,6 +1374,49 @@ function printDtr() {
   const back = () => { document.title = old; window.removeEventListener('afterprint', back); };
   window.addEventListener('afterprint', back); setTimeout(() => window.print(), 80);
 }
+/* a readable copy of the data: Summary, All records, and one sheet per student. The .json file is only for restoring. */
+function backupAOA(db) {
+  const list = Object.values(db.students || {}).filter(x => x && typeof x === 'object').sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const t = v => /^\d{1,2}:\d{2}$/.test(v || '') ? f12(v) : '';
+  const dayRow = (st, k) => {
+    const d = st.days[k] || {}, dt = new Date(k + 'T00:00:00'), mins = calc(d, null).total || 0;
+    const typed = FIELDS.filter(f => d.man && d.man[f] && d[f]).map(f => SLOTS[f][0]).join(', ');
+    return [k, DOWS[dt.getDay()], t(d.in), t(d.lo), t(d.li), t(d.out), mins ? +(mins / 60).toFixed(2) : '', d.note || '', typed];
+  };
+  const head = ['Date', 'Day', 'Time in', 'Lunch out', 'Lunch in', 'Time out', 'Hours', 'Remarks', 'Typed by admin'];
+  const summary = [['DARTime backup · ' + (db.__label || '')], [], ['Student', 'School', 'Course', 'Required hours', 'OJT end', 'Hours rendered', 'Days with Time in', 'Face registered', 'Approved months']];
+  const all = [['Student'].concat(head)], per = [];
+  for (const st of list) {
+    st.days = st.days && typeof st.days === 'object' ? st.days : {};
+    const keys = Object.keys(st.days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+    let total = 0, present = 0; const rows = [];
+    for (const k of keys) { const r = dayRow(st, k); total += +r[6] || 0; if (st.days[k].in) present++; rows.push(r); all.push([st.name].concat(r)); }
+    const appr = st.appr && typeof st.appr === 'object' ? Object.keys(st.appr).sort().map(ym => ym + ' (' + (st.appr[ym].by || 'supervisor') + ')').join(', ') : '';
+    summary.push([st.name, st.school || '', st.course || '', +st.req || +C().required || 540, st.end || '', +total.toFixed(2), present, (st.faces || []).length ? 'Yes (' + st.faces.length + ')' : 'No', appr]);
+    per.push([st.name, [[st.name], [(st.school || '') + (st.course ? ' · ' + st.course : '')], [], head].concat(rows).concat([[], ['', '', '', '', '', 'Total', +total.toFixed(2)]])]);
+  }
+  all.sort((a, b) => a === all[0] ? -1 : b === all[0] ? 1 : String(a[1]).localeCompare(String(b[1])) || String(a[0]).localeCompare(String(b[0])));
+  return {summary, all, per};
+}
+async function downloadReadable(db, label, btn) {
+  if (btn) btn.disabled = true;
+  try { await loadXLSX(); } catch (e) {}
+  if (btn) btn.disabled = false;
+  db = Object.assign({}, db, {__label: label});
+  const {summary, all, per} = backupAOA(db), base = 'DARTime-records-' + label.replace(/[^\w-]+/g, '_');
+  if (!window.XLSX) { download(base + '.csv', 'text/csv', '\ufeff' + toCSV(all)); toast('Excel did not load, saved a CSV instead', 'warn'); return; }
+  const wb = XLSX.utils.book_new(), used = new Set();
+  const add = (name, aoa, cols) => {
+    let n = String(name).replace(/[\[\]:*?\/\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Sheet', i = 2;
+    while (used.has(n.toLowerCase())) { const sfx = ' (' + i++ + ')'; n = n.slice(0, 31 - sfx.length) + sfx; }
+    used.add(n.toLowerCase()); const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = cols; XLSX.utils.book_append_sheet(wb, ws, n);
+  };
+  const dayCols = [{wch:12},{wch:6},{wch:11},{wch:11},{wch:11},{wch:11},{wch:8},{wch:26},{wch:18}];
+  add('Summary', summary, [{wch:28},{wch:22},{wch:16},{wch:15},{wch:12},{wch:15},{wch:17},{wch:16},{wch:34}]);
+  add('All records', all, [{wch:28}].concat(dayCols));
+  for (const [name, aoa] of per) add(name, aoa, dayCols);
+  XLSX.writeFile(wb, base + '.xlsx'); toast('Excel file downloaded', 'ok');
+}
 async function loadSnaps() {
   const box = $('snapList'); if (!box) return;
   if (!REMOTE || !canEdit()) { $('snapCard').hidden = true; return; }
@@ -1382,14 +1425,19 @@ async function loadSnaps() {
   if (!items) { box.innerHTML = '<p class="muted">Could not load the backups.</p>'; return; }
   const kind = d => /-before-restore-/.test(d) ? 'Before a restore' : /-before-erase-/.test(d) ? 'Before erasing' : /-manual-/.test(d) ? 'Made by you' : 'Daily';
   const when = d => { const k = d.slice(0, 10), m = d.match(/-(\d{2})(\d{2})$/); return fdate(new Date(k + 'T00:00:00')) + (m ? ', ' + f12(m[1] + ':' + m[2]) : ''); };
-  box.innerHTML = items.length ? items.map(x => '<div class="snaprow"><span class="who">' + icon('i-db') + '<span>' + esc(when(x.day)) + '<small>' + kind(x.day) + ' · ' + Math.max(1, Math.round(x.size / 1024)) + ' KB</small></span></span><span class="row tight"><button class="btn btn-quiet btn-sm" type="button" data-snap-dl="' + esc(x.day) + '">' + icon('i-download') + 'Download</button><button class="btn btn-quiet btn-sm" type="button" data-snap-rs="' + esc(x.day) + '">' + icon('i-reset') + 'Restore</button></span></div>').join('') : '<p class="muted">The first daily backup is made within 20 minutes.</p>';
+  box.innerHTML = items.length ? items.map(x => '<div class="snaprow"><span class="who">' + icon('i-db') + '<span>' + esc(when(x.day)) + '<small>' + kind(x.day) + ' · ' + Math.max(1, Math.round(x.size / 1024)) + ' KB</small></span></span><span class="row tight"><button class="btn btn-primary btn-sm" type="button" data-snap-xl="' + esc(x.day) + '" title="Readable copy to open in Excel">' + icon('i-download') + 'Excel</button><button class="btn btn-quiet btn-sm" type="button" data-snap-dl="' + esc(x.day) + '" title="File for “Restore from file”">' + icon('i-db') + 'Restore file</button><button class="btn btn-quiet btn-sm" type="button" data-snap-rs="' + esc(x.day) + '">' + icon('i-reset') + 'Restore</button></span></div>').join('') : '<p class="muted">The first daily backup is made within 20 minutes.</p>';
 }
 async function snapAction(e) {
-  const dl = e.target.closest('[data-snap-dl]'), rs = e.target.closest('[data-snap-rs]');
+  const dl = e.target.closest('[data-snap-dl]'), rs = e.target.closest('[data-snap-rs]'), xl = e.target.closest('[data-snap-xl]');
+  if (xl) {
+    xl.disabled = true; const r = await api('admin/snap?day=' + encodeURIComponent(xl.dataset.snapXl)); xl.disabled = false;
+    if (!r.ok || !r.j.db) { toast(r.j.err || 'Could not open that backup', 'bad'); return; }
+    downloadReadable(normalize(r.j.db) || r.j.db, xl.dataset.snapXl, xl);
+  }
   if (dl) {
     dl.disabled = true; const r = await api('admin/snap?day=' + encodeURIComponent(dl.dataset.snapDl)); dl.disabled = false;
     if (!r.ok || !r.j.db) { toast(r.j.err || 'Could not download that backup', 'bad'); return; }
-    download('dartime-backup-' + dl.dataset.snapDl + '.json', 'application/json', JSON.stringify(r.j.db, null, 2)); toast('Backup downloaded. Keep it private: it has face data.');
+    download('dartime-restore-file-' + dl.dataset.snapDl + '.json', 'application/json', JSON.stringify(r.j.db, null, 2)); toast('Restore file downloaded. Keep it private: it has face data.');
   }
   if (rs) {
     const day = rs.dataset.snapRs;
@@ -1580,7 +1628,8 @@ async function init() {
   $('allHistMore').onclick = () => loadAllHistory(true); $('a-xlsx').onclick = exportXlsx; $('a-csv').onclick = exportCsv;
   $('admSave').onclick = () => { const u = $('admU').value.trim(), p = $('admP').value; if (!u || p.length < 6) { toast('Enter a username and a password of at least 6 characters', 'warn'); return; } if (REMOTE) { api('admin/credentials', {json:{u, p}}).then(r => { toast(r.ok ? 'Admin login updated' : (r.j.err || 'Could not update'), r.ok ? '' : 'bad'); if (r.ok) { $('admU').value = ''; $('admP').value = ''; } }); return; }
     C().admin = adminHash(u, p); $('admU').value = ''; $('admP').value = ''; save(); toast('Admin login updated'); };
-  $('bk-dl').onclick = () => { download('dartime-backup-' + keyOf(nowPH()) + '.json', 'application/json', JSON.stringify(DB, null, 2)); toast('Backup downloaded'); };
+  $('bk-dl').onclick = () => { download('dartime-restore-file-' + keyOf(nowPH()) + '.json', 'application/json', JSON.stringify(DB, null, 2)); toast('Restore file downloaded. Keep it private: it has face data.'); };
+  $('bk-xl').onclick = () => downloadReadable(DB, keyOf(nowPH()), $('bk-xl'));
   $('bk-file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => restore(String(r.result)); r.readAsText(f); e.target.value = ''; };
   $('bkLbl').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('bk-file').click(); } });
   let eraseArm = 0; const eraseLbl = t => { $('eraseBtn').innerHTML = icon('i-trash') + esc(t); };
