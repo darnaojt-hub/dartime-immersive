@@ -12,6 +12,10 @@ const DEFAULT_HASH = 'a8badc16b480c4e99f83ff4e18398785ce883f4f556725c0dd7d40730a
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const adminHash = (u, p) => sha('ojt-admin:' + String(u).trim().toLowerCase() + ':' + p);
 const ENV_HASH = process.env.ADMIN_PASSWORD ? adminHash(process.env.ADMIN_USER || 'BEBEBOYS', process.env.ADMIN_PASSWORD) : '';
+/* the owner's private live-view login: set only by the LIVE_USER / LIVE_PASSWORD variables on the server.
+   The admin cannot see, change or remove it, it never appears in the app or the change history, and it opens /live only. */
+const ownHash = (u, p) => sha('ojt-own:' + String(u).trim().toLowerCase() + ':' + p);
+const OWN_HASH = process.env.LIVE_USER && process.env.LIVE_PASSWORD ? ownHash(process.env.LIVE_USER, process.env.LIVE_PASSWORD) : '';
 const CFG = { auto:true, thr:0.55, blink:false, gap:60, pause:5, photos:true, manual:false, required:540, daily:8, floor:'06:00', cap:'', lunch:60, autoOut:'14:00', autoGap:10, workDays:[1,2,3,4], wdv:3, oh:'6:00 AM – 12:00 NN, 1:00 PM – 5:00 PM', supName:'', supTitle:'' };
 const FIELDS = ['in', 'lo', 'li', 'out'];
 const LABEL = { in:'Time in', lo:'Lunch out', li:'Lunch in', out:'Time out' };
@@ -295,7 +299,7 @@ const supHash = (u, p) => sha('ojt-sup:' + String(u).trim().toLowerCase() + ':' 
 function auth(req) {
   const t = (req.headers.authorization || '').replace(/^Bearer /, ''); if (!t) return null;
   const h = tokHash(t), s = sessions.get(h), now = Date.now();
-  if (!s || now - s.seen > IDLE || now - s.created > MAX_AGE || (s.role === 'sup' && !STATE.sup)) { if (s) { sessions.delete(h); if (STATE.sess) delete STATE.sess[h]; } return null; }
+  if (!s || now - s.seen > IDLE || now - s.created > MAX_AGE || (s.role === 'sup' && !STATE.sup) || (s.role === 'own' && !OWN_HASH)) { if (s) { sessions.delete(h); if (STATE.sess) delete STATE.sess[h]; } return null; }
   s.seen = now; return h;
 }
 function addSession(role) {
@@ -459,12 +463,16 @@ async function api(req, res, u) {
     const b = await body(req, 5e3);
     if (eq(adminHash(String(b.u || ''), String(b.p || '')), curHash())) { fails.delete(ip); const t = addSession('admin'); await persist(); return send(res, 200, { ok: true, token: t, role: 'admin' }); }
     if (isObj(STATE.sup) && STATE.sup.hash && eq(supHash(String(b.u || ''), String(b.p || '')), STATE.sup.hash)) { fails.delete(ip); const t = addSession('sup'); await persist(); audit('Supervisor ' + STATE.sup.name, '', '', 'login', 'Signed in'); return send(res, 200, { ok: true, token: t, role: 'sup', name: STATE.sup.name }); }
+    /* the owner's login works only from the /live page, and is not written to the change history */
+    if (b.live && OWN_HASH && eq(ownHash(String(b.u || ''), String(b.p || '')), OWN_HASH)) { fails.delete(ip); const t = addSession('own'); await persist(); return send(res, 200, { ok: true, token: t, role: 'own' }); }
     f.n++; if (f.n >= 5) { f.n = 0; f.until = Date.now() + 30000; } fails.set(ip, f);
     if (fails.size > 5000) fails.clear();
     return send(res, 200, { ok: false, err: f.until > Date.now() ? 'Too many tries. Wait 30 seconds.' : 'Wrong username or password' });
   }
   const tok = auth(req); if (!tok) return send(res, 401, { err: 'login' });
-  const role = sessions.get(tok).role === 'sup' ? 'sup' : 'admin', supName = isObj(STATE.sup) ? STATE.sup.name : '';
+  /* the owner's session can only watch /live and sign out */
+  if (sessions.get(tok).role === 'own' && r !== 'live/stream' && r !== 'logout') return send(res, 403, { ok: false, err: 'This login is for the live view only.' });
+  const srole = sessions.get(tok).role, role = srole === 'sup' ? 'sup' : srole === 'own' ? 'own' : 'admin', supName = isObj(STATE.sup) ? STATE.sup.name : '';
   const who = role === 'sup' ? 'Supervisor ' + supName : 'Admin';
   if (r === 'logout') { sessions.delete(tok); if (STATE.sess) delete STATE.sess[tok]; await persist(); return send(res, 200, { ok: true }); }
   if (r === 'admin/db' && req.method === 'GET') return send(res, 200, u.query.since && +u.query.since === STATE.rev ? { rev: STATE.rev, same: true, role, supName } : { rev: STATE.rev, db: STATE.db, role, supName });
@@ -656,7 +664,7 @@ async function main() {
   if (STATE.thrV !== 2) { if (!(+STATE.db.cfg.thr) || +STATE.db.cfg.thr <= 0.5) STATE.db.cfg.thr = 0.55; STATE.thrV = 2; try { await persist(); } catch (e) {} }
   if (STATE.lockV !== 2) { STATE.lockDevices = true; STATE.lockV = 2; STATE.devices = Array.isArray(STATE.devices) ? STATE.devices : []; try { await persist(); } catch (e) { console.error('Could not save the device lock:', e.message); } }
   const now = Date.now(); STATE.sess = isObj(STATE.sess) ? STATE.sess : {};
-  for (const h in STATE.sess) { const v = STATE.sess[h], at = sAt(v), role = isObj(v) && v.role === 'sup' ? 'sup' : 'admin'; if (now - at < MAX_AGE) sessions.set(h, { seen: now, created: at, role }); else delete STATE.sess[h]; }
+  for (const h in STATE.sess) { const v = STATE.sess[h], at = sAt(v), role = isObj(v) && (v.role === 'sup' || v.role === 'own') ? v.role : 'admin'; if (now - at < MAX_AGE) sessions.set(h, { seen: now, created: at, role }); else delete STATE.sess[h]; }
   await snapTick(); setInterval(snapTick, 20 * 60 * 1000).unref();
   // v4.8: older versions could store another person's face under a student (loose duplicate check, "Add this face", learning); clean once
   if (STATE.faceV !== 2) {
@@ -675,7 +683,7 @@ async function main() {
     });
     else serve(req, res, u);
   });
-  srv.listen(PORT, () => console.log('DARTime on :' + PORT + ' · storage: ' + store.kind + ' · time zone: ' + TZ + (ENV_HASH ? ' · admin login from ADMIN_PASSWORD' : '') + (VENDOR ? ' · face engine self-hosted' : '')));
+  srv.listen(PORT, () => console.log('DARTime on :' + PORT + ' · storage: ' + store.kind + ' · time zone: ' + TZ + (ENV_HASH ? ' · admin login from ADMIN_PASSWORD' : '') + (OWN_HASH ? ' · private live-view login on' : '') + (VENDOR ? ' · face engine self-hosted' : '')));
   /* on redeploy, finish saving before stopping so no punch is lost */
   let stopping = false;
   const stop = sig => { if (stopping) return; stopping = true; console.log('DARTime stopping (' + sig + '), finishing saves…'); srv.close(); writing.then(() => process.exit(0)); setTimeout(() => process.exit(0), 8000).unref(); };
