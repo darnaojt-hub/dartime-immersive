@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DARTime · Live view</title>
+<meta name="theme-color" content="#06240f">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<script>
+(function () {
+  var d = document.documentElement, fx = 'auto';
+  try { fx = localStorage.getItem('dartime-fx') || 'auto'; } catch (e) {}
+  var n = navigator, mem = n.deviceMemory || 0, cores = n.hardwareConcurrency || 0, seen = '';
+  try { seen = localStorage.getItem('dartime-autolite') || ''; } catch (e) {}
+  if (fx === 'lite' || (fx === 'auto' && ((cores && cores <= 4) || (mem && mem <= 2) || seen === '1'))) d.classList.add('lite');
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css?v=4.9.0">
+<style>
+.lv-nav .brand img{width:40px;height:40px}
+.lv-nav{justify-content:space-between}
+.lv-nav .nav-right{display:flex;align-items:center;gap:10px}
+.lv-clock{font:700 15px/1 var(--font-hud);letter-spacing:.08em;color:var(--text);font-variant-numeric:tabular-nums}
+.conn{display:inline-flex;align-items:center;gap:8px}
+.conn i{width:9px;height:9px;border-radius:50%;background:#ffb340;box-shadow:0 0 8px #ffb340}
+.conn[data-s="ok"] i{background:var(--neon);box-shadow:0 0 8px var(--neon)}
+.conn[data-s="bad"] i{background:#ff5d5d;box-shadow:0 0 8px #ff5d5d}
+.lv{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:clamp(14px,2vw,22px);align-items:start}
+@media (max-width:900px){.lv{grid-template-columns:1fr}}
+.feeds{display:grid;gap:clamp(14px,2vw,22px)}
+.feed{padding:12px}
+.feed .hud-h{margin-bottom:10px}
+.screen{position:relative;border-radius:14px;overflow:hidden;background:#010703;border:1px solid var(--border-2);aspect-ratio:4/3;width:100%;isolation:isolate}
+.screen img.v:not([src]){display:none}
+.screen img.v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);transition:opacity .4s,filter .4s}
+.screen[data-s="wait"] img.v,.screen[data-s="off"] img.v{opacity:.18;filter:grayscale(1) blur(2px)}
+.screen[data-s="standby"] img.v{filter:saturate(.5) brightness(.7)}
+.screen .readout{opacity:1}
+.screen .readout:empty{display:none}
+.screen .msg{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:10px;padding:24px;text-align:center;color:var(--text-2);z-index:4}
+.screen .msg b{color:var(--text);font:700 var(--fs-lg) var(--font-display)}
+.screen:not([data-s="wait"]):not([data-s="off"]) .msg{display:none}
+.screen .modetag{position:absolute;left:12px;bottom:12px;z-index:5;padding:7px 12px;border-radius:var(--r-full);background:rgba(3,14,8,.82);border:1px solid rgba(255,210,63,.45);color:#ffe7a0;font:600 13.5px var(--font-text)}
+.screen .modetag:empty{display:none}
+.flash{position:absolute;left:12px;right:12px;bottom:12px;z-index:6;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(3,22,11,.92);border:1px solid var(--neon-line);box-shadow:0 12px 30px -12px rgba(0,0,0,.8);animation:flashIn .35s var(--ease-out)}
+.flash.warn{border-color:rgba(255,179,64,.55);background:rgba(28,18,2,.92)}
+.flash.info{border-color:rgba(150,200,255,.45);background:rgba(6,16,28,.92)}
+.flash img{width:64px;height:48px;border-radius:8px;object-fit:cover;transform:scaleX(-1);flex:none}
+.flash b{display:block;font:700 var(--fs-lg)/1.2 var(--font-display);color:var(--text)}
+.flash span{display:block;font-size:var(--fs-sm);color:var(--text-2)}
+.flash .ok{color:var(--neon)}.flash.warn .st{color:#ffd38a}
+@keyframes flashIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.fps{font:600 11px/1 var(--font-hud);letter-spacing:.12em;color:var(--text-3)}
+.ev{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:min(62vh,640px);overflow:auto}
+.ev li{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.ev li.new{animation:flashIn .35s var(--ease-out)}
+.ev li.bad{border-color:rgba(255,179,64,.35)}
+.ev .thumb{width:52px;height:39px;border-radius:8px;object-fit:cover;transform:scaleX(-1);flex:none;background:var(--surface-2)}
+.ev .thumb.none{display:grid;place-items:center;color:var(--text-3)}
+.ev .tx{min-width:0;flex:1}
+.ev .tx b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .tx span{display:block;font-size:13px;color:var(--text-2)}
+.ev .tm{font:700 13px/1 var(--font-hud);color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ev li.bad .tx span{color:#ffd38a}
+.side{display:grid;gap:clamp(14px,2vw,22px)}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mini div{padding:10px;border-radius:12px;background:var(--surface);border:1px solid var(--border);text-align:center}
+.mini b{display:block;font:800 24px/1 var(--font-display);font-variant-numeric:tabular-nums}
+.mini span{font-size:12px;color:var(--text-2)}
+.today{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:340px;overflow:auto}
+.today li{display:flex;justify-content:space-between;gap:10px;padding:8px 2px;border-bottom:1px solid var(--border);font-size:14px}
+.today li span{color:var(--text-2);white-space:nowrap}
+.login{max-width:420px;margin:clamp(30px,8vh,80px) auto 0}
+.login .err{color:#ffb4a8;font-size:var(--fs-sm);min-height:1.2em;margin:10px 0 0}
+.privacy{font-size:12.5px;color:var(--text-3);margin:14px 0 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H8l1.5-2h5L16 6h2.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+</svg>
+<div class="app">
+  <header class="nav lv-nav">
+    <a class="brand" href="./" aria-label="Back to DARTime">
+      <img src="assets/mark.svg" alt="" width="40" height="40">
+      <span class="wm"><span class="t">DAR<i>Time</i></span><small>Live view · DAR Batangas</small></span>
+    </a>
+    <div class="nav-right">
+      <span class="lv-clock" id="clock"></span>
+      <span class="pill conn" id="conn" data-s="wait"><i></i><span>Connecting…</span></span>
+      <button class="btn btn-quiet" id="outBtn" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="glass card login" id="login" hidden>
+      <div class="card-h"><h2><svg class="i"><use href="#i-lock"/></svg>Live view</h2></div>
+      <p class="muted">For the DARTime admin and the supervisor. Sign in to watch the office tablet's camera and every punch as it happens.</p>
+      <form id="loginForm" autocomplete="on">
+        <div class="field"><label for="u">Username</label><input type="text" id="u" autocomplete="username" required></div>
+        <div class="field"><label for="p">Password</label><input type="password" id="p" autocomplete="current-password" required></div>
+        <div class="row"><button class="btn btn-primary btn-block" type="submit" id="loginBtn">Sign in</button></div>
+        <p class="err" id="loginErr" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="lv" id="live" hidden>
+      <div class="feeds" id="feeds"></div>
+      <div class="side">
+        <div class="glass card">
+          <div class="card-h"><h2>Punches as they happen</h2></div>
+          <ul class="ev" id="events"></ul>
+          <p class="empty" id="evEmpty">Nothing yet. Each punch at the office tablet shows here the moment it happens, with the photo it took.</p>
+        </div>
+        <div class="glass card">
+          <div class="card-h"><h2><svg class="i"><use href="#i-calendar"/></svg>Today</h2></div>
+          <div class="mini"><div><b id="s-en">0</b><span>Enrolled</span></div><div><b id="s-on">0</b><span>On duty</span></div><div><b id="s-lu">0</b><span>On lunch</span></div><div><b id="s-dn">0</b><span>Done</span></div></div>
+          <ul class="today" id="today" style="margin-top:12px"></ul>
+          <p class="privacy">The live picture is not recorded. The office tablet sends it only while someone has this page open, and shows “Live view on” while it does.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TKEY = 'dartime-session';
+const LABEL = {in:'Time in', lo:'Lunch out', li:'Lunch in', out:'Time out'};
+let TOKEN = ''; try { TOKEN = localStorage.getItem(TKEY) || ''; } catch (e) {}
+const setToken = t => { TOKEN = t || ''; try { if (TOKEN) localStorage.setItem(TKEY, TOKEN); else localStorage.removeItem(TKEY); } catch (e) {} };
+const phTime = (ms, sec) => new Date(ms || Date.now()).toLocaleTimeString('en-US', {timeZone:'Asia/Manila', hour:'numeric', minute:'2-digit', second: sec ? '2-digit' : undefined});
+
+/* clock */
+const tick = () => { $('clock').textContent = phTime(0, true); };
+tick(); setInterval(tick, 1000);
+
+function conn(s, text) { const c = $('conn'); c.dataset.s = s; c.lastElementChild.textContent = text; }
+
+/* ---------- login (same login as the admin page; it is shared on this browser) ---------- */
+function showLogin(msg) {
+  $('live').hidden = true; $('login').hidden = false; $('outBtn').hidden = true; conn('bad', 'Signed out');
+  $('loginErr').textContent = msg || ''; setTimeout(() => $('u').focus(), 50);
+}
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('loginBtn').disabled = true; $('loginErr').textContent = '';
+  try {
+    const r = await fetch('api/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({u:$('u').value, p:$('p').value})});
+    const j = await r.json();
+    if (j.ok) { setToken(j.token); $('p').value = ''; $('login').hidden = true; start(); }
+    else $('loginErr').textContent = j.err || 'Could not sign in';
+  } catch (x) { $('loginErr').textContent = 'Cannot reach the server. Check the internet connection.'; }
+  $('loginBtn').disabled = false;
+});
+$('outBtn').onclick = async () => {
+  try { await fetch('api/logout', {method:'POST', headers:{Authorization:'Bearer ' + TOKEN}}); } catch (e) {}
+  setToken(''); stop(); showLogin();
+};
+
+/* ---------- camera feeds, one per registered office device ---------- */
+const devs = new Map(); // id -> {el, img, info, frames:[], flashT}
+function devEl(d) {
+  let x = devs.get(d.id);
+  if (!x) {
+    const el = document.createElement('div'); el.className = 'glass hud feed';
+    el.innerHTML = '<div class="hud-h"><span class="led"></span><span class="hl"></span><span class="hud-line"></span><span class="fps"></span></div>' +
+      '<div class="screen" data-s="wait"><img class="v" alt="Live camera of the office tablet"><div class="readout tl"><span class="rec"></span><span class="st">Waiting</span></div><div class="readout tr ct"></div>' +
+      '<div class="msg"><svg class="i" style="width:34px;height:34px"><use href="#i-camera"/></svg><b>Waiting for the tablet…</b><span class="why"></span></div><div class="modetag"></div></div>';
+    $('feeds').appendChild(el);
+    x = {el, img:el.querySelector('img.v'), screen:el.querySelector('.screen'), frames:[], flashT:0, last:0};
+    devs.set(d.id, x);
+  }
+  x.info = Object.assign(x.info || {}, d);
+  x.el.querySelector('.hl').textContent = x.info.name || 'Kiosk';
+  render(x);
+  return x;
+}
+function render(x) {
+  const d = x.info, fresh = Date.now() - x.last < 4000;
+  const s = !d.online && !fresh ? 'wait' : d.cam === 'off' ? 'off' : !fresh ? 'wait' : d.cam === 'standby' ? 'standby' : 'live';
+  x.screen.dataset.s = s;
+  x.el.querySelector('.st').textContent = {live:'Live', standby:'Standby', off:'Camera off', wait:'Waiting'}[s];
+  x.el.querySelector('.msg b').textContent = s === 'off' ? 'The camera is off on ' + (d.name || 'the tablet') : 'Waiting for ' + (d.name || 'the tablet') + '…';
+  x.el.querySelector('.why').textContent = s === 'off' ? 'Turn the camera on at the tablet (Punch → Start camera).' : 'Open DARTime on it and keep the Punch screen showing. The picture starts within a few seconds.';
+  x.el.querySelector('.modetag').textContent = s === 'live' && d.mode ? 'Chosen: ' + LABEL[d.mode] : '';
+}
+function onFrame(f) {
+  const x = devs.get(f.dev) || devEl({id:f.dev, name:'Kiosk', online:true, cam:'on'});
+  x.img.src = 'data:image/jpeg;base64,' + f.img;
+  x.last = Date.now(); x.info.online = true; if (x.info.cam === 'off') x.info.cam = 'on';
+  x.frames.push(x.last); while (x.frames.length && x.last - x.frames[0] > 3000) x.frames.shift();
+  x.el.querySelector('.fps').textContent = (x.frames.length / 3).toFixed(1) + ' fps';
+  x.el.querySelector('.ct').textContent = phTime(f.at, true);
+  if (x.screen.dataset.s !== 'live' && x.screen.dataset.s !== 'standby') render(x);
+}
+setInterval(() => { for (const x of devs.values()) { render(x); if (Date.now() - x.last > 4000) x.el.querySelector('.fps').textContent = ''; } }, 2000);
+
+/* ---------- punch events ---------- */
+function evLine(e) {
+  const what = e.ok ? e.label + ' · ' + e.time + (e.late ? ' (sent later)' : '') : (e.err || 'Not recorded') + (e.mode && !e.ok ? ' · chose ' + LABEL[e.mode] : '');
+  return {who: e.name || 'Unknown person', what, kind: e.ok ? 'ok' : e.soft ? 'info' : 'warn'};
+}
+function addEvent(e, isNew) {
+  const L = evLine(e), li = document.createElement('li');
+  if (!e.ok) li.className = 'bad'; if (isNew) li.classList.add('new');
+  li.innerHTML = (e.photo ? '<img class="thumb" alt="" src="' + esc(e.photo) + '">' : '<span class="thumb none"><svg class="i"><use href="#i-camera"/></svg></span>') +
+    '<span class="tx"><b>' + (e.ok ? '<svg class="i" style="color:var(--neon);width:16px;height:16px"><use href="#i-check"/></svg> ' : '') + esc(L.who) + '</b><span>' + esc(L.what) + ' · ' + esc(e.devName || '') + '</span></span><span class="tm">' + esc(phTime(e.at)) + '</span>';
+  const ul = $('events'); ul.insertBefore(li, ul.firstChild); while (ul.children.length > 40) ul.lastChild.remove();
+  $('evEmpty').hidden = true;
+}
+function flash(e) {
+  const x = devs.get(e.dev); if (!x) return;
+  const L = evLine(e); let fl = x.screen.querySelector('.flash'); if (fl) fl.remove();
+  fl = document.createElement('div'); fl.className = 'flash ' + L.kind;
+  fl.innerHTML = (e.photo ? '<img alt="" src="' + esc(e.photo) + '">' : '') + '<div><b>' + esc(L.who) + '</b><span class="st">' + (e.ok ? '<span class="ok">Recorded</span> · ' : '') + esc(L.what) + '</span></div>';
+  x.screen.appendChild(fl); clearTimeout(x.flashT); x.flashT = setTimeout(() => fl.remove(), 7000);
+}
+function setToday(list, st) {
+  $('today').innerHTML = (list || []).map(p => '<li><b>' + esc(p.name) + '</b><span>' + esc(p.label) + ' · ' + esc(p.time) + (p.man ? ' ✎' : '') + '</span></li>').join('') || '<li><span>No punches yet today</span></li>';
+  if (st) { $('s-en').textContent = st.enrolled; $('s-on').textContent = st.on; $('s-lu').textContent = st.lunch; $('s-dn').textContent = st.done; }
+}
+
+/* ---------- the stream: one long request, read as it arrives ---------- */
+let ctl = null, retryT = 0, dogT = 0, running = false;
+function stop() { running = false; clearTimeout(retryT); clearTimeout(dogT); if (ctl) ctl.abort(); ctl = null; }
+function start() { stop(); running = true; $('live').hidden = false; $('outBtn').hidden = false; connect(); }
+function handle(chunk) {
+  let ev = 'message', data = '';
+  for (const line of chunk.split('\n')) { if (line.startsWith('event: ')) ev = line.slice(7); else if (line.startsWith('data: ')) data += line.slice(6); }
+  if (!data) return; let j; try { j = JSON.parse(data); } catch (e) { return; }
+  if (ev === 'frame') onFrame(j);
+  else if (ev === 'dev') devEl(j);
+  else if (ev === 'punch') { addEvent(j, true); flash(j); }
+  else if (ev === 'today') setToday(j.today, j.stats);
+  else if (ev === 'hello') {
+    $('events').innerHTML = ''; $('evEmpty').hidden = false;
+    (j.recent || []).slice().reverse().forEach(e => addEvent(e, false));
+    setToday(j.today, j.stats);
+    $('feeds').innerHTML = ''; devs.clear();
+    (j.devices || []).slice().sort((a, b) => (b.online - a.online) || (b.seen - a.seen)).forEach(devEl);
+    if (!(j.devices || []).length) $('feeds').innerHTML = '<div class="glass card"><div class="card-h"><h2>No office tablet yet</h2></div><p class="muted">Register the office tablet first: open DARTime on it, tap <b>Use this device for punching</b> and sign in as admin. Its camera shows here after that.</p></div>';
+  }
+}
+async function connect() {
+  if (!running) return;
+  if (!TOKEN) return showLogin();
+  conn('wait', 'Connecting…');
+  ctl = new AbortController(); const sig = ctl.signal;
+  const dog = () => { clearTimeout(dogT); dogT = setTimeout(() => { if (ctl) ctl.abort(); }, 40000); };
+  let r;
+  try { r = await fetch('api/live/stream', {headers:{Authorization:'Bearer ' + TOKEN}, cache:'no-store', signal:sig}); }
+  catch (e) { return again(); }
+  if (r.status === 401) { setToken(''); stop(); return showLogin('Your login ended. Please sign in again.'); }
+  if (!r.ok || !r.body) { let m = ''; try { m = (await r.json()).err; } catch (e) {} conn('bad', m || 'Server problem'); return again(8000); }
+  conn('ok', 'Live'); dog();
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+  try {
+    for (;;) {
+      const {value, done} = await rd.read(); if (done) break; dog();
+      buf += dec.decode(value, {stream:true});
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) { const c = buf.slice(0, i); buf = buf.slice(i + 2); handle(c); }
+    }
+  } catch (e) {}
+  again();
+}
+function again(ms) { clearTimeout(dogT); if (!running) return; conn('wait', 'Reconnecting…'); clearTimeout(retryT); retryT = setTimeout(connect, ms || 2000); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && running && $('conn').dataset.s !== 'ok') { clearTimeout(retryT); connect(); } });
+
+if (TOKEN) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

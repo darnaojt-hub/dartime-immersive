@@ -7,7 +7,7 @@ const TZ = process.env.TZ_NAME || 'Asia/Manila';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC = path.join(__dirname, 'public');
 const VENDOR = fs.existsSync(path.join(PUBLIC, 'vendor', 'face-api.js')); // self-hosted face engine present?
-const BUILD = (() => { const h = crypto.createHash('sha256'); for (const f of ['index.html', 'app.js', 'app.css', 'sw.js']) { try { h.update(fs.readFileSync(path.join(PUBLIC, f))); } catch (e) {} } try { h.update(fs.readFileSync(__filename)); } catch (e) {} return h.digest('hex').slice(0, 12); })();
+const BUILD = (() => { const h = crypto.createHash('sha256'); for (const f of ['index.html', 'app.js', 'app.css', 'sw.js', 'live.html']) { try { h.update(fs.readFileSync(path.join(PUBLIC, f))); } catch (e) {} } try { h.update(fs.readFileSync(__filename)); } catch (e) {} return h.digest('hex').slice(0, 12); })();
 const DEFAULT_HASH = 'a8badc16b480c4e99f83ff4e18398785ce883f4f556725c0dd7d40730af8c953'; // BEBEBOYS / BEBEBOYKO
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const adminHash = (u, p) => sha('ojt-admin:' + String(u).trim().toLowerCase() + ':' + p);
@@ -311,6 +311,35 @@ const devOf = req => { const k = String(req.headers['x-device-key'] || ''); if (
 const devOk = req => !!devOf(req);
 const curHash = () => ENV_HASH || STATE.adminHash || DEFAULT_HASH;
 
+/* ---------- live view (/live): the office tablet sends camera frames only while an admin or supervisor watches ---------- */
+const live = { viewers: new Set(), devs: new Map(), recent: [] };
+const LIVE_MAX = 10; // viewers at once
+function liveSend(res, ev, data) { try { res.write('event: ' + ev + '\ndata: ' + JSON.stringify(data) + '\n\n'); } catch (e) {} }
+function liveAll(ev, data) { for (const v of live.viewers) liveSend(v.res, ev, data); }
+function liveDev(dev) { let x = live.devs.get(dev.id); if (!x) { x = { id: dev.id, name: dev.name, cam: 'off', mode: '', seen: 0, frameAt: 0, seq: 0 }; live.devs.set(dev.id, x); } x.name = dev.name; return x; }
+const liveDevView = x => ({ id: x.id, name: x.name, cam: x.cam, mode: x.mode, seen: x.seen, online: Date.now() - x.seen < 12000 });
+function todayPunches() {
+  const { date } = nowParts(), out = [];
+  for (const id in STATE.db.students) { const s = STATE.db.students[id], d = s.days && s.days[date]; if (!isObj(d)) continue; for (const f of FIELDS) if (d[f]) out.push({ name: s.name, slot: f, label: LABEL[f], time: f12(d[f]), hm: d[f], man: !!(isObj(d.man) && d.man[f]) }); }
+  return out.sort((a, b) => b.hm.localeCompare(a.hm) || a.name.localeCompare(b.name));
+}
+const liveToday = () => { if (live.viewers.size) liveAll('today', { today: todayPunches(), stats: kioskStats() }); };
+/* every punch attempt at a kiosk shows on /live the moment it happens, with the photo the kiosk took */
+function livePunch(dev, b, info) {
+  const photo = typeof b.photo === 'string' && b.photo.startsWith('data:image/jpeg') && b.photo.length < 400000 && b.at == null ? b.photo : '';
+  const e = Object.assign({ at: Date.now(), dev: dev ? dev.id : '', devName: dev ? dev.name : 'Kiosk', mode: FIELDS.includes(b.mode) ? b.mode : '', photo }, info);
+  live.recent.unshift(e); if (live.recent.length > 30) live.recent.length = 30;
+  if (live.viewers.size) { liveAll('punch', e); if (e.ok) liveToday(); }
+}
+function rawBody(req, limit) {
+  return new Promise((res, rej) => {
+    let n = 0, done = false; const c = [];
+    req.on('data', d => { if (done) return; n += d.length; if (n > limit) { done = true; rej(httpErr(413, 'That frame is too large')); req.resume(); } else c.push(d); });
+    req.on('end', () => { if (!done) { done = true; res(Buffer.concat(c)); } });
+    req.on('error', () => { if (!done) { done = true; rej(httpErr(400, 'Bad request')); } });
+  });
+}
+
 /* ---------- http ---------- */
 const MIME = { '.html':'text/html; charset=utf-8', '.png':'image/png', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.ico':'image/x-icon', '.svg':'image/svg+xml', '.txt':'text/plain', '.webmanifest':'application/manifest+json', '.webp':'image/webp', '.jpg':'image/jpeg', '.woff2':'font/woff2' };
 function send(res, code, obj) {
@@ -338,6 +367,21 @@ async function api(req, res, u) {
     if (!STATE.lockDevices || devOk(req)) for (const id in db.students) { const s = db.students[id]; if (Array.isArray(s.faces) && s.faces.length) st.push({ id, name: s.name, faces: s.faces.filter(isDesc) }); }
     return send(res, 200, { students: st, stats: kioskStats(), cfg: { thr: c.thr, blink: c.blink, gap: c.gap, pause: c.pause, photos: c.photos, auto: c.auto, autoOut: c.autoOut, autoGap: c.autoGap } });
   }
+  /* the registered kiosk checks in every few seconds; while someone watches /live it sends small JPEG frames here */
+  if (r === 'live/kiosk' && req.method === 'POST') {
+    const dev = devOf(req); if (!dev) { req.resume(); return send(res, 403, { ok: false, watch: 0 }); }
+    const img = await rawBody(req, 400000), x = liveDev(dev), now = Date.now();
+    const camSt = ['on', 'standby', 'off'].includes(String(req.headers['x-live-cam'])) ? String(req.headers['x-live-cam']) : 'on';
+    const mode = FIELDS.includes(String(req.headers['x-live-mode'])) ? String(req.headers['x-live-mode']) : '';
+    const changed = x.cam !== camSt || x.mode !== mode || now - x.seen > 12000;
+    x.cam = camSt; x.mode = mode; x.seen = now;
+    if (changed && live.viewers.size) liveAll('dev', liveDevView(x));
+    const seq = +req.headers['x-live-seq'] || 0;
+    if (img.length > 200 && img[0] === 0xFF && img[1] === 0xD8 && live.viewers.size && seq >= x.seq && now - x.frameAt > 80) {
+      x.seq = seq; x.frameAt = now; liveAll('frame', { dev: dev.id, img: img.toString('base64'), at: now });
+    }
+    return send(res, 200, { ok: true, watch: live.viewers.size });
+  }
   if (r === 'punch' && req.method === 'POST') {
     const dev = devOf(req);
     if (STATE.lockDevices && !dev) return send(res, 403, { ok: false, err: 'This device is not registered for punching. Ask the admin.' });
@@ -352,18 +396,19 @@ async function api(req, res, u) {
       STATE.qids = Array.isArray(STATE.qids) ? STATE.qids : [];
       if (b.qid && STATE.qids.includes(String(b.qid))) return send(res, 200, { ok: true, dup: true });
     }
-    const m = match(b.desc, db); if (!m) return send(res, 200, { ok: false, err: 'Face not recognized' });
+    const m = match(b.desc, db); if (!m) { livePunch(dev, b, { ok: false, late, err: 'Face not recognized' }); return send(res, 200, { ok: false, err: 'Face not recognized' }); }
     const s = db.students[m.id], { date, hm } = nowParts(when);
     if (!isObj(s.days)) s.days = {}; const d = isObj(s.days[date]) ? s.days[date] : {}, gap = (+db.cfg.gap || 0) * 1000;
-    if (isObj(s.appr) && s.appr[date.slice(0, 7)]) return send(res, 200, { ok: false, name: s.name, err: 'This month is already approved by the supervisor. Ask the admin.', avatar: s.avatar || '', stats: kioskStats() });
-    if (!late && d.ts && Date.now() - d.ts < gap) { const last = FIELDS.slice().reverse().map(f => d[f]).find(Boolean); return send(res, 200, Object.assign({ ok: false, soft: true, name: s.name, err: 'Already punched at ' + (last ? f12(last) : '') + '. Wait a moment.', avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg))); }
-    const pk = pickSlot(d, b.mode, hm, db.cfg); if (!pk.slot) return send(res, 200, Object.assign({ ok: false, soft: !!pk.soft, name: s.name, err: pk.err, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
+    if (isObj(s.appr) && s.appr[date.slice(0, 7)]) { livePunch(dev, b, { ok: false, late, name: s.name, err: 'Month already approved by the supervisor' }); return send(res, 200, { ok: false, name: s.name, err: 'This month is already approved by the supervisor. Ask the admin.', avatar: s.avatar || '', stats: kioskStats() }); }
+    if (!late && d.ts && Date.now() - d.ts < gap) { const last = FIELDS.slice().reverse().map(f => d[f]).find(Boolean); livePunch(dev, b, { ok: false, soft: true, name: s.name, err: 'Already punched at ' + (last ? f12(last) : '') }); return send(res, 200, Object.assign({ ok: false, soft: true, name: s.name, err: 'Already punched at ' + (last ? f12(last) : '') + '. Wait a moment.', avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg))); }
+    const pk = pickSlot(d, b.mode, hm, db.cfg); if (!pk.slot) { livePunch(dev, b, { ok: false, late, soft: !!pk.soft, name: s.name, err: pk.err }); return send(res, 200, Object.assign({ ok: false, soft: !!pk.soft, name: s.name, err: pk.err, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg))); }
     d[pk.slot] = hm; d.ts = late ? Math.max(+d.ts || 0, when) : Date.now(); if (d.note === undefined) d.note = ''; if (isObj(d.man)) { delete d.man[pk.slot]; if (!Object.keys(d.man).length) delete d.man; } s.days[date] = d; STATE.rev++;
     // learn: keep a few samples from the punching camera itself, so recognition gets surer every day
     if (m.d > 0.25 && m.d < 0.42 && m.second - m.d >= 0.12) { if (s.faces.length >= 12) s.faces.splice(Math.min(5, s.faces.length - 1), 1); s.faces.push(b.desc.map(x => Math.round(x * 1e5) / 1e5)); }
     if (late && b.qid) { STATE.qids.push(String(b.qid)); if (STATE.qids.length > 500) STATE.qids.splice(0, STATE.qids.length - 500); }
     if (!late && b.photo && typeof b.photo === 'string' && b.photo.startsWith('data:image/') && b.photo.length < 400000 && db.cfg.photos) await store.putPhoto(m.id + '|' + date + '|' + pk.slot, b.photo).catch(e => console.error('Could not save the punch photo:', e.message));
     await persist();
+    livePunch(dev, b, { ok: true, late, name: s.name, slot: pk.slot, label: LABEL[pk.slot], time: f12(hm) });
     audit('Face · ' + (dev ? dev.name : 'kiosk'), m.id, date.slice(0, 7), 'punch', dlabel(date) + ' · ' + LABEL[pk.slot] + ' ' + f12(hm) + (late ? ' (saved offline, sent later)' : ''));
     return send(res, 200, Object.assign({ ok: true, late, name: s.name, slot: pk.slot, label: LABEL[pk.slot], time: f12(hm), date, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
   }
@@ -450,9 +495,21 @@ async function api(req, res, u) {
       }
     }
     q.status = b.ok ? 'approved' : 'declined'; q.by = role === 'sup' ? supName : 'Admin'; q.decidedAt = Date.now(); q.note = String(b.note || '').trim().slice(0, 200);
-    STATE.rev++; await persist();
+    STATE.rev++; await persist(); liveToday();
     audit(who, q.sid, (q.date || q.from).slice(0, 7), 'request', REQ_KIND[q.kind] + (b.ok ? ' approved: ' : ' declined: ') + reqText(q) + (q.note ? ' · Note: ' + q.note : '') + (skipped.length ? ' · Skipped days with punches: ' + skipped.join(', ') : ''));
     return send(res, 200, { ok: true, rev: STATE.rev, req: q, skipped });
+  }
+  if (r === 'live/stream' && req.method === 'GET') {
+    if (live.viewers.size >= LIVE_MAX) return send(res, 429, { ok: false, err: 'Too many people are watching. Try again later.' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 3000\n\n');
+    const v = { res }; live.viewers.add(v);
+    liveSend(res, 'hello', { devices: (STATE.devices || []).map(d => live.devs.has(d.id) ? liveDevView(live.devs.get(d.id)) : { id: d.id, name: d.name, cam: 'off', mode: '', seen: 0, online: false }), lock: !!STATE.lockDevices, recent: live.recent, today: todayPunches(), stats: kioskStats(), role });
+    /* keep the connection (and the viewer's login) alive; end it when they sign out or the login expires */
+    const hb = setInterval(() => { const s = sessions.get(tok); if (!s || Date.now() - s.created > MAX_AGE) { res.end(); return; } s.seen = Date.now(); try { res.write(': hb\n\n'); } catch (e) {} }, 15000);
+    const bye = () => { clearInterval(hb); live.viewers.delete(v); };
+    req.on('close', bye); res.on('close', bye);
+    return;
   }
   if (r === 'sup/approve' && req.method === 'POST') {
     if (role !== 'sup') return send(res, 403, { ok: false, err: 'Only the supervisor can approve a month.' });
@@ -484,6 +541,7 @@ async function api(req, res, u) {
     const removed = Object.keys(STATE.db.students).filter(id => !db.students[id]);
     const before = STATE.db; STATE.db = db; STATE.rev++; await persist();
     try { auditDiff(before, db, who); } catch (e) { console.error('Could not record the change history:', e.message); }
+    liveToday();
     for (const id of removed) { await store.delPhotos(id + '|').catch(e => console.error('Could not delete photos:', e.message)); if (STATE.links && STATE.links[id]) { delete STATE.links[id]; await persist(); } }
     return send(res, 200, { rev: STATE.rev });
   }
@@ -567,11 +625,12 @@ const fileCache = new Map();
 function serve(req, res, u) {
   let p; try { p = decodeURIComponent(u.pathname); } catch (e) { res.writeHead(400); return res.end(); }
   if (p === '/') p = '/index.html';
+  if (p === '/live' || p === '/live/') p = '/live.html';
   p = ALIAS[p] || p;
   const f = path.normalize(path.join(PUBLIC, p)); if (!f.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.stat(f, (e, st) => {
     if (e || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
-    const ext = path.extname(f), noCache = p === '/index.html' || p === '/sw.js' || p === '/manifest.webmanifest';
+    const ext = path.extname(f), noCache = p === '/index.html' || p === '/live.html' || p === '/sw.js' || p === '/manifest.webmanifest';
     const etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
     const hdr = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': noCache ? 'no-cache' : (u.query && u.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=86400'), 'ETag': etag, 'Vary': 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' };
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, hdr); return res.end(); }

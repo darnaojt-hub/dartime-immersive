@@ -469,6 +469,7 @@ td.tm.man::after{content:"✎";position:absolute;top:2px;right:4px;font-size:11p
 @keyframes sweep{from{transform:translateY(-100%)}to{transform:translateY(0)}}
 .readout{position:absolute;top:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;font:700 11.5px/1 var(--font-hud);letter-spacing:.16em;text-transform:uppercase;color:#d9ffe9;padding:7px 10px;border-radius:8px;background:rgba(1,10,5,.55);border:1px solid rgba(78,243,154,.25);opacity:0;transition:opacity .4s}
 .readout.tl{left:12px}.readout.tr{right:12px;font-variant-numeric:tabular-nums}
+.readout.tc{left:50%;transform:translateX(-50%);border-color:rgba(255,93,93,.45);color:#ffd9d9;white-space:nowrap}
 .stage:not([data-state="off"]) .readout{opacity:1}
 .rec{width:8px;height:8px;border-radius:50%;background:#ff5d5d;box-shadow:0 0 8px #ff5d5d;animation:led 1.2s var(--ease-io) infinite}
 .stage[data-state="standby"] .rec{background:var(--gold);box-shadow:0 0 8px var(--gold)}

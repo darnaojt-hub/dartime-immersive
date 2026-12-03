@@ -1063,6 +1063,30 @@ function stopCamera() {
   setText($('phText'), 'Tap the button to turn on the camera'); setCheck('camera', 'off', 'Off'); cam.resume = false;
   setStage('off'); setStatus('Camera off');
 }
+/* ---------- live view: this tablet sends small camera frames to /live, only while an admin or supervisor is watching ---------- */
+const liveTx = {t:0, watch:0, busy:0, seq:0, c:null};
+const liveCam = () => !cam.stream ? 'off' : $('stage').dataset.state === 'standby' ? 'standby' : 'on';
+function liveTick() {
+  clearTimeout(liveTx.t);
+  const st = liveCam(), v = cam.video, want = !!liveTx.watch && st !== 'off' && !document.hidden && !cam.enroll;
+  liveTx.t = setTimeout(liveTick, want ? (isLite() ? 450 : 280) : 4000);
+  if (!REMOTE || !devKey() || liveTx.busy >= (want ? 2 : 1)) return;
+  liveTx.busy++;
+  (async () => {
+    let blob = null;
+    if (want && v.readyState >= 2 && v.videoWidth) {
+      const w = isLite() ? 360 : 480, h = Math.round(w * v.videoHeight / v.videoWidth) || 360;
+      const c = liveTx.c || (liveTx.c = document.createElement('canvas')); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+      c.getContext('2d').drawImage(v, 0, 0, w, h);
+      blob = await new Promise(r => { try { c.toBlob(r, 'image/jpeg', isLite() ? .5 : .6); } catch (e) { r(null); } });
+    }
+    const r = await fetch('api/live/kiosk', {method:'POST', cache:'no-store', headers:{'X-Device-Key':devKey(), 'Content-Type':'image/jpeg', 'X-Live-Cam':st, 'X-Live-Mode':mode || '', 'X-Live-Seq':String(++liveTx.seq)}, body:blob || ''});
+    const j = await r.json().catch(() => ({}));
+    const w2 = r.ok ? +j.watch || 0 : 0;
+    if (!!w2 !== !!liveTx.watch) { liveTx.watch = w2; $('liveChip').hidden = !w2; liveTick(); } else liveTx.watch = w2;
+  })().catch(() => {}).finally(() => { liveTx.busy--; });
+}
+document.addEventListener('visibilitychange', () => { if (REMOTE && devKey()) liveTick(); });
 async function loop() {
   if (cam.loopOn) return; cam.loopOn = true;
   while (cam.running) {
@@ -1686,6 +1710,7 @@ async function init() {
   if (!REMOTE) setCheck('server', 'ok', 'This device');
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (REMOTE) await loadKiosk(); else DB = load();
+  if (REMOTE && devKey()) setTimeout(liveTick, 1500);
   renderClock();
   if (!REMOTE) openIDB().then(() => { if (tab === 'log') renderLog(); });
   [['c-auto','auto','bool'],['c-blink','blink','bool'],['c-photos','photos','bool'],['c-thr','thr','num',0.2],['c-gap','gap','num',0],['c-pause','pause','num',1],['c-req','required','num',1],['c-daily','daily','num',1],['c-floor','floor','text'],['c-cap','cap','text'],['c-lunch','lunch','num',0],['c-oh','oh','text'],['c-supName','supName','text'],['c-supTitle','supTitle','text']].forEach(a => bindCfg(a[0], a[1], a[2], a[3]));

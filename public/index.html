@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=4.8.0">
+<link rel="stylesheet" href="app.css?v=4.9.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -160,6 +160,7 @@
             <div class="scan" id="scan"></div>
             <div class="readout tl" aria-hidden="true"><span class="rec"></span><span id="roState">Live</span></div>
             <div class="readout tr" aria-hidden="true" id="roClock"></div>
+            <div class="readout tc live-on" id="liveChip" hidden title="An admin or supervisor is watching this camera on /live"><span class="rec"></span>Live view on</div>
             <div class="standby" aria-hidden="true"><span class="sb-ring"><svg class="i"><use href="#i-scan"/></svg></span><b>Standby</b><span>Step in front of the camera</span></div>
             <div class="ph" id="camPh">
               <span class="ph-ring"><svg class="i"><use href="#i-camera"/></svg></span>
@@ -309,6 +310,8 @@
           <div class="row"><button class="btn btn-primary" id="devAdd" type="button"><svg class="i"><use href="#i-tablet"/></svg>Register this device</button></div>
           <p class="muted" id="devThis"></p>
           <div id="devList"></div>
+          <p class="muted" style="margin-top:14px">Watch the office tablet's camera and every punch as it happens (admin and supervisor login):</p>
+          <div class="row" style="margin-top:0"><a class="btn btn-quiet" href="live" target="_blank" rel="noopener"><svg class="i"><use href="#i-eye"/></svg>Open live view</a></div>
         </div>
         <div class="glass card">
           <div class="card-h"><h2><svg class="i"><use href="#i-scan"/></svg>Face punching</h2></div>
@@ -452,6 +455,6 @@
 
 <div class="modal" id="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="app.js?v=4.8.0" defer></script>
+<script src="app.js?v=4.9.0" defer></script>
 </body>
 </html>
