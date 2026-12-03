@@ -138,10 +138,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TKEY = 'dartime-session';
+const TKEY = 'dartime-session', OKEY = 'dartime-live-own'; // the owner's live-only login is kept apart from the admin's
 const LABEL = {in:'Time in', lo:'Lunch out', li:'Lunch in', out:'Time out'};
-let TOKEN = ''; try { TOKEN = localStorage.getItem(TKEY) || ''; } catch (e) {}
-const setToken = t => { TOKEN = t || ''; try { if (TOKEN) localStorage.setItem(TKEY, TOKEN); else localStorage.removeItem(TKEY); } catch (e) {} };
+let TOKEN = '', KEY = TKEY;
+try { const o = localStorage.getItem(OKEY); if (o) { TOKEN = o; KEY = OKEY; } else TOKEN = localStorage.getItem(TKEY) || ''; } catch (e) {}
+const setToken = (t, key) => { if (key) KEY = key; TOKEN = t || ''; try { if (TOKEN) localStorage.setItem(KEY, TOKEN); else { localStorage.removeItem(KEY); KEY = TKEY; } } catch (e) {} };
 const phTime = (ms, sec) => new Date(ms || Date.now()).toLocaleTimeString('en-US', {timeZone:'Asia/Manila', hour:'numeric', minute:'2-digit', second: sec ? '2-digit' : undefined});
 
 /* clock */
@@ -150,7 +151,8 @@ tick(); setInterval(tick, 1000);
 
 function conn(s, text) { const c = $('conn'); c.dataset.s = s; c.lastElementChild.textContent = text; }
 
-/* ---------- login (same login as the admin page; it is shared on this browser) ---------- */
+/* ---------- login: the admin or supervisor login (shared with the admin page on this browser),
+   or the owner's private live-only login (LIVE_USER / LIVE_PASSWORD on the server, kept separately) ---------- */
 function showLogin(msg) {
   $('live').hidden = true; $('login').hidden = false; $('outBtn').hidden = true; conn('bad', 'Signed out');
   $('loginErr').textContent = msg || ''; setTimeout(() => $('u').focus(), 50);
@@ -158,9 +160,9 @@ function showLogin(msg) {
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault(); $('loginBtn').disabled = true; $('loginErr').textContent = '';
   try {
-    const r = await fetch('api/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({u:$('u').value, p:$('p').value})});
+    const r = await fetch('api/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({u:$('u').value, p:$('p').value, live:true})});
     const j = await r.json();
-    if (j.ok) { setToken(j.token); $('p').value = ''; $('login').hidden = true; start(); }
+    if (j.ok) { setToken(j.token, j.role === 'own' ? OKEY : TKEY); $('p').value = ''; $('login').hidden = true; start(); }
     else $('loginErr').textContent = j.err || 'Could not sign in';
   } catch (x) { $('loginErr').textContent = 'Cannot reach the server. Check the internet connection.'; }
   $('loginBtn').disabled = false;

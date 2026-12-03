@@ -70,13 +70,15 @@ Admin → **Students**: type the details, tick the consent box and upload 3–5 
 
 ## Live view (/live)
 
-Open **https://your-app/live** (or Settings → Kiosk devices → *Open live view*) and sign in as admin or supervisor. It shows:
+Open **https://your-app/live** (or Settings → Kiosk devices → *Open live view*) and sign in as admin or supervisor, or with the owner's private login below. It shows:
 
 - the office tablet's camera, live (a few frames a second), with the punch type the person chose;
 - every punch attempt the moment it happens, with the photo the tablet took: recorded, not recognized, already punched;
 - today's punches and the on duty / on lunch / done counters.
 
 The tablet sends pictures only while someone has /live open (otherwise it just checks in every 4 seconds), and it shows **Live view on** above the camera while it does, so students know. Nothing from the live picture is stored. Only registered kiosk devices can send a picture, and up to 10 people can watch at once.
+
+**Owner's private live-view login:** in Railway → your app service → **Variables**, add `LIVE_USER` and `LIVE_PASSWORD`. That login works on /live only (not on the admin page), it opens nothing else, and the admin cannot see, change or remove it: it is not in Settings, not in the database the app shows, and its sign-ins are not written to the change history. Change or remove it only from those variables. The tablet still shows **Live view on** while you watch.
 
 ## Kiosk lock and install as an app
 
