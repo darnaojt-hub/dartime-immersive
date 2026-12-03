@@ -1,4 +1,4 @@
-# DARTime Immersive · OJT Attendance Management System
+# DARTime · OJT Attendance Management System
 
 **Department of Agrarian Reform – Batangas.** *Track Time. Ensure Accountability.*
 
@@ -8,7 +8,7 @@ Students, faces, punches and punch photos are saved on the **server**, so they a
 
 ## Visitors and admin
 
-- **Visitors** see only the Punch screen: five option boxes (Auto, Time in, Lunch out, Lunch in, Time out), the camera, and after a punch only their own name and what was recorded. They cannot see the student list, hours or other records.
+- **Visitors** see only the Punch screen: four punch-type boxes (Time in, Lunch out, Lunch in, Time out), the camera, and after a punch only their own name and what was recorded. They cannot see the student list, hours or other records.
 - **Admin** uses the *Admin login* button. The admin registers students (details and 3–5 face photos), sees today's board, the month log, the DTR form and the settings.
 - The punch time comes from the **server clock** (Philippine time by default), not from the visitor's device.
 
@@ -40,7 +40,16 @@ Admin → **Students**: type the details, tick the consent box and upload 3–5 
 
 ## Notes
 
-- Motion uses [GSAP](https://gsap.com) from the cdnjs CDN (page intro, tab changes, punch confirmation, camera scan line, counters). If the CDN is blocked the app works the same without animation. It is also skipped when the device is set to reduce motion.
+- Design: colors come from the DARTime logo and the DAR Batangas seal (forest and seal green with logo gold). DARTime uses one dark theme on every device.
+- Motion is built in (CSS and the Web Animations API), with no animation library. Phones and tablets with little memory or few cores start in Lite (no moving background, no 3D clock, no glow animations, smaller camera, slower face scan), and any device that stutters switches to Lite by itself and remembers it. You can also pick Full or Lite in Settings → This device. Motion is turned down when the device is set to reduce motion.
+- The page is split into `index.html`, `app.css` and `app.js`. The server gzips them and the app caches them, so the kiosk opens fast. The Excel library only loads when the DTR tab is opened.
+- Hands-free kiosk: the camera starts by itself (always on the registered office tablet, and on any device that allowed the camera once), the screen stays awake, and after 45 seconds with nobody in front of it the scanner goes to standby and scans more slowly until a face appears.
+- The person taps their punch type (Time in, Lunch out, Lunch in or Time out), then looks at the camera. Nothing is chosen for them, and the choice clears after one punch (or after 45 seconds), so the next person never inherits it. If someone is recognized before choosing, the boxes light up and they are asked to tap one.
+- **Face not recognized?** Sign in as admin on the punching device and have the person look at the camera: it shows the closest match and an **Add this face** button. Pick the right student and the face from this camera is added, so they are recognized from then on. Each punch also teaches the system a little more (up to 12 samples per person). Match strictness defaults to 0.55 (Settings → Face punching).
+- **Wrong punch?** As admin, open Punch → Today: every punch shows as a chip with an ×. Tap it, confirm, and the punch is removed; the person can punch again right away. Older days: Month log → clear that time box (or × clears the whole day, with a confirm).
+- The result card shows the photo, what was recorded, hours today and OJT progress. It can also speak the result (Settings → This device), after the first tap on the screen.
+- Open kiosks update themselves: when a new version is deployed, they reload by themselves the next time nobody is using them.
+- The design is a dark HUD in DAR green and gold, and its glow follows the time of day.
 - Face models load from the internet (jsDelivr) when the page opens. For offline use run `sh download-models.sh` (or `download-models.ps1` on Windows) and redeploy.
 - The camera needs `https://` or `localhost`.
 - Faces are biometric data. Get each student's consent (Data Privacy Act, RA 10173) and delete them when the OJT ends.
@@ -50,8 +59,4 @@ Admin → **Students**: type the details, tick the consent box and upload 3–5 
 ## Kiosk lock and install as an app
 
 - **Install:** open the site on the office tablet in Chrome and use Install app / Add to Home Screen. It opens full screen like a normal app.
-- **Lock to the office tablet:** log in as admin, open Settings, Kiosk devices, tap Register this device on the tablet, then turn on "Only registered devices can punch". Any other phone or computer sees a locked camera and the server refuses its punches.
-
-## The immersive look
-
-The punch screen is three scenes you scroll through: dawn (welcome, 3D clock, Philippine time), day (choose Time in, Lunch out, Lunch in, Time out or Auto) and night (the camera). On phones and short screens the scenes become a normal scroll. Everything else (tabs, DTR, students, settings) is the same as DARTime.
+- **Only the office device can punch (on by default):** every phone or computer that is not registered sees **Locked** under the camera, gets no face data, and the server refuses its punches. To set up the office tablet once: open DARTime on it, tap **Use this device for punching** (under the Locked card, or in Settings → Kiosk devices) and sign in as admin. You can register more than one device, remove devices, or turn the lock off in Settings → Kiosk devices.
