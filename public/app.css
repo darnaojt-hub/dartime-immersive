@@ -287,6 +287,55 @@ body:not(.is-admin) .lockquick{display:none}
 @media (prefers-reduced-motion:reduce){.modebox.nudge .mode:not([aria-checked="true"]){animation:none;border-color:var(--gold)}}
 .lite .modebox.nudge .mode:not([aria-checked="true"]){animation:none;border-color:var(--gold)}
 
+/* supervisor: view and approve only */
+body.is-sup .tabs [data-tab="students"],body.is-sup .tabs [data-tab="settings"],body.is-sup #manualCard,body.is-sup .lockquick,body.is-sup #lockHereQuick,body.is-sup #lockHereCard,body.is-sup .learn-btn,body.is-sup #logBody .x,body.is-sup #logBody .addt,body.is-sup .miss .btn{display:none!important}
+body.is-sup .pchip{pointer-events:none;padding-right:11px}
+body.is-sup .pchip .i{display:none}
+.apprbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 clamp(14px,2vw,20px);padding:12px 16px;border-radius:var(--r-lg);border:1px solid var(--border-2);background:var(--surface);color:var(--text-2);font-size:14px}
+.apprbar .ap-ic{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--surface-3);color:var(--text-2);flex:none}
+.apprbar .ap-ic .i{width:17px;height:17px}
+.apprbar .ap-t{flex:1;min-width:200px}
+.apprbar b{color:var(--text)}
+.apprbar.ok{border-color:color-mix(in srgb,var(--neon) 45%,transparent);background:var(--neon-soft)}
+.apprbar.ok .ap-ic{background:var(--neon);color:#04210f}
+/* change history */
+.histcard{margin-top:clamp(14px,2vw,20px)}
+.hist{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto}
+.hist li{display:grid;grid-template-columns:118px 150px 1fr;gap:10px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--border);font-size:13.5px}
+.hist li:last-child{border-bottom:0}
+.hist time{color:var(--text-3);font-variant-numeric:tabular-nums;font-size:12.5px}
+.hist .h-who{color:var(--text-2);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist .h-t{color:var(--text)}
+.hist .h-approve .h-t{color:var(--neon-2)}
+.hist .h-time .h-t,.hist .h-note .h-t{color:var(--gold)}
+.hist .h-empty{display:block;color:var(--text-3);padding:14px 2px}
+@media (max-width:640px){.hist li{grid-template-columns:1fr;gap:2px}}
+/* backups */
+.snaplist{display:grid;gap:8px;margin:4px 0 14px;max-height:340px;overflow:auto}
+.snaprow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface)}
+.snaprow .who{display:flex;align-items:center;gap:10px}
+.snaprow .who small{display:block;color:var(--text-3);font-size:12px}
+.btn-sm{min-height:36px;padding:0 12px;font-size:13px}
+/* missing time-outs */
+.miss{margin:0 0 16px;padding:12px 14px;border-radius:var(--r-lg);border:1px solid rgba(255,179,64,.4);background:linear-gradient(180deg,rgba(255,179,64,.09),rgba(255,179,64,.04))}
+.miss-h{display:flex;align-items:center;gap:8px;color:#ffd38a;margin-bottom:6px}
+.miss-h .i{width:18px;height:18px}
+.miss ul{list-style:none;margin:0;padding:0}
+.miss li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(255,179,64,.18)}
+.miss li:first-child{border-top:0}
+.miss .nm small{display:block;color:var(--text-2);font-size:12.5px}
+td.tm.miss input{border-color:rgba(255,179,64,.75)!important;border-style:dashed!important}
+/* offline punches waiting */
+.qchip{border-color:rgba(255,179,64,.5)!important;color:#ffe0a8!important}
+/* print all DTRs */
+.dtr-all{display:none}
+@media print{
+  body.print-all .dtr-wrap,body.print-all .dtr-hint{display:none!important}
+  body.print-all .dtr-all{display:block}
+  body.print-all .dtr-all .dtr-pair{break-after:page;page-break-after:always}
+  body.print-all .dtr-all .dtr-pair:last-child{break-after:auto;page-break-after:auto}
+}
+
 /* admin: manual time entry */
 #manualCard .man-lead{margin:-4px 0 14px}
 #manualCard .field{margin-bottom:14px}

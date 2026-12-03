@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=4.5.0">
+<link rel="stylesheet" href="app.css?v=4.6.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -175,6 +175,7 @@
             <p class="lc-note" id="devBlockNote" hidden>No office device is set up yet. On the office tablet, tap the button below and sign in as admin.</p>
             <button class="btn btn-quiet lc-btn" id="lockHereCard" type="button" hidden><svg class="i"><use href="#i-tablet"/></svg>Use this device for punching</button>
           </div>
+          <button class="soundchip qchip" id="qChip" type="button" hidden title="Send now"><svg class="i"><use href="#i-upload"/></svg><span></span></button>
           <button class="soundchip" id="soundChip" type="button" hidden><svg class="i"><use href="#i-sound"/></svg>Tap anywhere to turn on sound</button>
           <p class="cam-hint"><svg class="i"><use href="#i-scan"/></svg>One person at a time, facing the camera.</p>
           <button class="btn btn-primary btn-lg btn-block" id="confirmBtn" type="button" hidden></button>
@@ -223,6 +224,7 @@
         <span class="pill pill-strong" data-monthtotal></span>
       </div>
       <div class="lockbar" id="logLock" hidden><svg class="i"><use href="#i-lock"/></svg>Only the admin can edit times. <button class="link" type="button" id="logUnlock">Admin login</button></div>
+      <div class="apprbar" id="apprBar" hidden></div>
       <div class="log-grid">
         <div class="glass card prog" id="prog"></div>
         <div class="glass card tablecard">
@@ -231,6 +233,10 @@
             <tbody id="logBody"></tbody>
           </table>
         </div>
+      </div>
+      <div class="glass card histcard" id="histCard" hidden>
+        <div class="card-h"><h2><svg class="i"><use href="#i-clock"/></svg>Changes this month</h2><span class="pill">Who changed what</span></div>
+        <ol class="hist" id="histList"></ol>
       </div>
       <datalist id="noteOpts"><option value="HOLIDAY"><option value="ABSENT"><option value="LEAVE"><option value="MEMORANDUM CIRCULAR NO. "><option value="NO WORK"></datalist>
     </section>
@@ -246,12 +252,14 @@
         <span class="grow"></span>
         <div class="row tight">
           <button class="btn btn-primary" id="a-print" type="button"><svg class="i"><use href="#i-printer"/></svg>Print or save PDF</button>
+          <button class="btn btn-quiet adminonly" id="a-printall" type="button"><svg class="i"><use href="#i-users"/></svg>Print all students</button>
           <button class="btn btn-quiet" id="a-xlsx" type="button"><svg class="i"><use href="#i-download"/></svg>Excel</button>
           <button class="btn btn-quiet" id="a-csv" type="button"><svg class="i"><use href="#i-download"/></svg>CSV</button>
         </div>
       </div>
       <p class="dtr-hint no-print">Two copies print side by side on one A4 page, like the CSC Form 48 you hand in.</p>
       <div class="dtr-wrap"><div class="dtr-pair" id="dtrPair"></div></div>
+      <div class="dtr-all" id="dtrAll"></div>
     </section>
 
     <section class="view" id="view-students" hidden aria-label="Students">
@@ -306,7 +314,8 @@
           <div class="card-h"><h2><svg class="i"><use href="#i-scan"/></svg>Face punching</h2></div>
           <div class="switches">
             <label class="switch"><input type="checkbox" id="c-auto"><span class="sw" aria-hidden="true"></span><span>Punch automatically when a face is recognized</span></label>
-            <label class="switch"><input type="checkbox" id="c-blink"><span class="sw" aria-hidden="true"></span><span>Require one blink first <small>Stops a held-up photo. Test it with your camera.</small></span></label>
+            <label class="switch"><input type="checkbox" id="c-blink"><span class="sw" aria-hidden="true"></span><span>Require one blink first <small>Stops someone punching with a photo held up to the camera. Test it on the office camera first.</small></span></label>
+            <div class="row"><button class="btn btn-quiet btn-sm" id="blinkTest" type="button"><svg class="i"><use href="#i-eye"/></svg>Test blink on this camera</button></div>
             <label class="switch"><input type="checkbox" id="c-photos"><span class="sw" aria-hidden="true"></span><span>Save a small photo with every punch</span></label>
           </div>
           <div class="field"><label for="c-thr">Match strictness <output id="thrVal" class="pill"></output></label><input id="c-thr" type="range" min="0.35" max="0.65" step="0.01"><div class="range-ends"><span>Stricter</span><span>Looser</span></div><small>If the right person is not recognized, move it right a little. If the wrong person is matched, move it left.</small></div>
@@ -354,6 +363,28 @@
           </form>
           <div class="row"><button class="btn btn-primary" id="admSave" type="button"><svg class="i"><use href="#i-key"/></svg>Save admin login</button></div>
         </div>
+        <div class="glass card" id="snapCard" hidden>
+          <div class="card-h"><h2><svg class="i"><use href="#i-shield"/></svg>Daily backups</h2><span class="pill">Last 30 kept</span></div>
+          <p class="muted">The server saves a copy of every student, time and setting each day, and before any restore or erase. Download one to keep it safe, or restore it if something went wrong.</p>
+          <div class="snaplist" id="snapList"></div>
+          <div class="row"><button class="btn btn-primary" id="snapNow" type="button"><svg class="i"><use href="#i-db"/></svg>Back up now</button></div>
+        </div>
+        <div class="glass card" id="supCard" hidden>
+          <div class="card-h"><h2><svg class="i"><use href="#i-eye"/></svg>Supervisor login</h2></div>
+          <p class="muted">A separate login for your DAR supervisor. They can see the Today list, the Month log, the history and the DTR, and approve each month. They cannot change anything, and an approved month is locked until they reopen it.</p>
+          <p id="supState"></p>
+          <form class="form two" autocomplete="off" onsubmit="return false">
+            <div class="field"><label for="supN">Supervisor's name</label><input id="supN" type="text" autocomplete="off" placeholder="As it should appear"></div>
+            <div class="field"><label for="supU">Username</label><input id="supU" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+            <div class="field"><label for="supP">Password</label><input id="supP" type="password" autocomplete="new-password" minlength="6"><small>At least 6 characters. Not the same as the admin.</small></div>
+          </form>
+          <div class="row"><button class="btn btn-primary" id="supSave" type="button"><svg class="i"><use href="#i-key"/></svg>Save supervisor login</button><button class="btn btn-quiet" id="supOff" type="button" hidden><svg class="i"><use href="#i-trash"/></svg>Remove</button></div>
+        </div>
+        <div class="glass card histall">
+          <div class="card-h"><h2><svg class="i"><use href="#i-clock"/></svg>Change history</h2><span class="pill">Everything</span></div>
+          <ol class="hist" id="allHist"></ol>
+          <div class="row"><button class="btn btn-quiet" id="allHistMore" type="button" hidden>Show older</button></div>
+        </div>
         <div class="glass card">
           <div class="card-h"><h2><svg class="i"><use href="#i-db"/></svg>Backup</h2></div>
           <p class="muted">The backup file holds students, face data and times, but not the punch photos. Keep it private, because it contains face data.</p>
@@ -362,7 +393,7 @@
             <label class="btn btn-quiet" tabindex="0" role="button" id="bkLbl"><svg class="i"><use href="#i-upload"/></svg>Restore from file<input id="bk-file" type="file" accept="application/json,.json" hidden></label>
           </div>
           <div class="danger">
-            <div><b>Erase all data</b><small>Removes every student, face, time and photo. This cannot be undone.</small></div>
+            <div><b>Erase all data</b><small>Removes every student, face, time and photo. A backup of the data (not the photos) is made first, under Daily backups.</small></div>
             <button class="btn btn-danger" id="eraseBtn" type="button"><svg class="i"><use href="#i-trash"/></svg>Erase everything</button>
           </div>
         </div>
@@ -374,6 +405,6 @@
 
 <div class="modal" id="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="app.js?v=4.5.0" defer></script>
+<script src="app.js?v=4.6.0" defer></script>
 </body>
 </html>

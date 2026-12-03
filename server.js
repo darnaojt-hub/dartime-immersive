@@ -33,6 +33,17 @@ function fileStore() {
       }
       return out;
     },
+    async addAudit(e) { fs.appendFileSync(path.join(DATA_DIR, 'audit.jsonl'), JSON.stringify(e) + '\n'); },
+    async audit(q) {
+      let lines = []; try { lines = fs.readFileSync(path.join(DATA_DIR, 'audit.jsonl'), 'utf8').split('\n'); } catch (e) {}
+      const out = [];
+      for (let i = lines.length - 1; i >= 0 && out.length < q.limit; i--) { if (!lines[i]) continue; let e; try { e = JSON.parse(lines[i]); } catch (x) { continue; } if ((q.sid && e.sid !== q.sid) || (q.ym && e.ym !== q.ym) || (q.before && e.at >= q.before)) continue; out.push(e); }
+      return out;
+    },
+    async putSnap(day, v) { const d = path.join(DATA_DIR, 'snaps'); fs.mkdirSync(d, { recursive: true }); const t = path.join(d, day + '.tmp'); fs.writeFileSync(t, JSON.stringify(v)); fs.renameSync(t, path.join(d, day + '.json')); },
+    async snaps() { const d = path.join(DATA_DIR, 'snaps'); let n = []; try { n = fs.readdirSync(d).filter(x => x.endsWith('.json')); } catch (e) {} return n.map(x => ({ day: x.slice(0, -5), size: fs.statSync(path.join(d, x)).size })).sort((a, b) => b.day.localeCompare(a.day)); },
+    async getSnap(day) { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'snaps', day + '.json'), 'utf8')); } catch (e) { return null; } },
+    async delSnap(day) { try { fs.unlinkSync(path.join(DATA_DIR, 'snaps', day + '.json')); } catch (e) {} },
     async delPhotos(prefix) { for (const n of fs.readdirSync(path.join(DATA_DIR, 'photos'))) { const k = Buffer.from(n.slice(0, -4), 'base64url').toString(); if (k.startsWith(prefix)) fs.unlinkSync(path.join(DATA_DIR, 'photos', n)); } }
   };
 }
@@ -42,13 +53,30 @@ async function pgStore() {
   pool.on('error', e => console.error('Postgres connection dropped, it will reconnect:', e.message));
   await pool.query('CREATE TABLE IF NOT EXISTS kv (k text PRIMARY KEY, v jsonb NOT NULL)');
   await pool.query('CREATE TABLE IF NOT EXISTS photos (k text PRIMARY KEY, v text NOT NULL)');
+  await pool.query('CREATE TABLE IF NOT EXISTS audit (id bigserial PRIMARY KEY, at bigint NOT NULL, e jsonb NOT NULL)');
+  await pool.query("CREATE INDEX IF NOT EXISTS audit_sid_at ON audit ((e->>'sid'), at)");
+  await pool.query('CREATE TABLE IF NOT EXISTS snaps (day text PRIMARY KEY, v jsonb NOT NULL)');
   return {
     kind: 'postgres',
     async getDb() { const r = await pool.query("SELECT v FROM kv WHERE k='db'"); return r.rows[0] ? r.rows[0].v : null; },
     async setDb(v) { await pool.query("INSERT INTO kv (k, v) VALUES ('db', $1::jsonb) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v", [JSON.stringify(v)]); },
     async putPhoto(k, v) { await pool.query('INSERT INTO photos (k, v) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v', [k, v]); },
     async photos(prefix) { const r = await pool.query('SELECT k, v FROM photos WHERE starts_with(k, $1)', [prefix]); const o = {}; r.rows.forEach(x => { o[x.k] = x.v; }); return o; },
-    async delPhotos(prefix) { await pool.query('DELETE FROM photos WHERE starts_with(k, $1)', [prefix]); }
+    async delPhotos(prefix) { await pool.query('DELETE FROM photos WHERE starts_with(k, $1)', [prefix]); },
+    async addAudit(e) { await pool.query('INSERT INTO audit (at, e) VALUES ($1, $2::jsonb)', [e.at, JSON.stringify(e)]); },
+    async audit(q) {
+      const w = [], a = [];
+      if (q.sid) { a.push(q.sid); w.push("e->>'sid' = $" + a.length); }
+      if (q.ym) { a.push(q.ym); w.push("e->>'ym' = $" + a.length); }
+      if (q.before) { a.push(q.before); w.push('at < $' + a.length); }
+      a.push(q.limit);
+      const r = await pool.query('SELECT e FROM audit' + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY at DESC, id DESC LIMIT $' + a.length, a);
+      return r.rows.map(x => x.e);
+    },
+    async putSnap(day, v) { await pool.query('INSERT INTO snaps (day, v) VALUES ($1, $2::jsonb) ON CONFLICT (day) DO UPDATE SET v = EXCLUDED.v', [day, JSON.stringify(v)]); },
+    async snaps() { const r = await pool.query('SELECT day, length(v::text) AS size FROM snaps ORDER BY day DESC'); return r.rows.map(x => ({ day: x.day, size: +x.size })); },
+    async getSnap(day) { const r = await pool.query('SELECT v FROM snaps WHERE day = $1', [day]); return r.rows[0] ? r.rows[0].v : null; },
+    async delSnap(day) { await pool.query('DELETE FROM snaps WHERE day = $1', [day]); }
   };
 }
 
@@ -78,8 +106,8 @@ const persist = () => (writing = writing.then(() => store.setDb(STATE)).then(() 
 }));
 
 /* ---------- time in the office's time zone ---------- */
-function nowParts() {
-  const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+function nowParts(ms) {
+  const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).formatToParts(ms ? new Date(ms) : new Date()).forEach(x => { p[x.type] = x.value; });
   return { date: p.year + '-' + p.month + '-' + p.day, hm: p.hour + ':' + p.minute };
 }
 const toMin = s => { if (!s || typeof s !== 'string') return null; const p = s.split(':'); const h = +p[0], m = +p[1]; return (isFinite(h) && isFinite(m)) ? h * 60 + m : null; };
@@ -109,6 +137,56 @@ function kioskStats() {
   return { enrolled, on, lunch, done };
 }
 const f12 = hm => { const [h, m] = hm.split(':').map(Number); return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' PM' : ' AM'); };
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dlabel = k => { const p = String(k).split('-').map(Number); return MON[(p[1] || 1) - 1] + ' ' + p[2]; };
+const t12 = v => /^\d{1,2}:\d{2}$/.test(v || '') ? f12(v) : String(v || '');
+
+/* ---------- change history: who changed what, and when ---------- */
+function audit(who, sid, ym, kind, text, name) {
+  const e = { at: Date.now(), who: String(who || ''), sid: sid || '', name: name || (sid && STATE.db.students[sid] ? STATE.db.students[sid].name : ''), ym: ym || '', kind, text: String(text).slice(0, 300) };
+  store.addAudit(e).catch(x => console.error('Could not save to the change history:', x.message));
+}
+const SLBL = { school:'School', course:'Course', req:'Required hours', end:'End date' };
+function auditDiff(a, b, who) {
+  const out = [], A = a.students || {}, B = b.students || {};
+  for (const id of new Set(Object.keys(A).concat(Object.keys(B)))) {
+    const x = A[id], y = B[id];
+    if (!x) { out.push([id, '', 'student', 'Added student ' + y.name]); continue; }
+    if (!y) { out.push([id, '', 'student', 'Removed student ' + x.name]); continue; }
+    if (x.name !== y.name) out.push([id, '', 'student', 'Renamed ' + x.name + ' → ' + y.name]);
+    const fx = (x.faces || []).length, fy = (y.faces || []).length; if (fx !== fy) out.push([id, '', 'faces', 'Face samples ' + fx + ' → ' + fy]);
+    for (const k in SLBL) if (String(x[k] == null ? '' : x[k]) !== String(y[k] == null ? '' : y[k])) out.push([id, '', 'student', SLBL[k] + ': ' + (x[k] || '–') + ' → ' + (y[k] || '–')]);
+    const dx = x.days || {}, dy = y.days || {};
+    for (const k of new Set(Object.keys(dx).concat(Object.keys(dy)))) {
+      const p = dx[k] || {}, q = dy[k] || {};
+      for (const f of FIELDS) {
+        const o = p[f] || '', n = q[f] || ''; if (o === n) continue;
+        const typed = q.man && q.man[f] ? ' (typed)' : '';
+        out.push([id, k, 'time', dlabel(k) + ' · ' + (o && n ? LABEL[f] + ' ' + t12(o) + ' → ' + t12(n) + typed : n ? LABEL[f] + ' ' + t12(n) + ' added' + typed : LABEL[f] + ' ' + t12(o) + ' removed')]);
+      }
+      if ((p.note || '') !== (q.note || '')) out.push([id, k, 'note', dlabel(k) + ' · Remarks: ' + (q.note ? '“' + q.note + '”' : 'cleared')]);
+    }
+  }
+  const cx = a.cfg || {}, cy = b.cfg || {}, ch = Object.keys(Object.assign({}, cx, cy)).filter(k => JSON.stringify(cx[k]) !== JSON.stringify(cy[k]));
+  if (ch.length) out.push(['', '', 'settings', 'Settings changed: ' + ch.join(', ')]);
+  for (const [sid, k, kind, text] of out.slice(0, 300)) audit(who, sid, k ? k.slice(0, 7) : '', kind, text, sid ? (B[sid] || A[sid]).name : '');
+  if (out.length > 300) audit(who, '', '', 'edit', (out.length - 300) + ' more changes in the same save');
+}
+
+/* ---------- supervisor approval: an approved month is final ---------- */
+const monthKey = (days, ym) => JSON.stringify(Object.keys(days || {}).filter(k => k.startsWith(ym)).sort().map(k => { const d = Object.assign({}, days[k]); delete d.ts; return [k, d]; }));
+
+/* ---------- daily backups (last 30 kept) ---------- */
+const SNAP_KEY = /^\d{4}-\d{2}-\d{2}(-[a-z0-9-]{1,40})?$/;
+async function snapshot(day) {
+  await store.putSnap(day, { at: Date.now(), rev: STATE.rev, db: STATE.db });
+  const list = await store.snaps(); for (const x of list.slice(30)) await store.delSnap(x.day);
+}
+async function snapTick() {
+  const { date } = nowParts(); if (STATE.snapDay === date) return;
+  try { await snapshot(date); STATE.snapDay = date; await persist(); } catch (e) { console.error('Could not save the daily backup:', e.message); }
+}
+const stamp = () => nowParts().hm.replace(':', '');
 
 /* ---------- face matching (same rule the page uses) ---------- */
 const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); };
@@ -163,22 +241,25 @@ function applyOps(db, ops) {
 const sessions = new Map(), fails = new Map();
 const IDLE = 30 * 60 * 1000, MAX_AGE = 12 * 60 * 60 * 1000;
 const tokHash = t => sha('session:' + t);
+const sAt = v => isObj(v) ? +v.at || 0 : +v || 0;
+const supHash = (u, p) => sha('ojt-sup:' + String(u).trim().toLowerCase() + ':' + p);
 function auth(req) {
   const t = (req.headers.authorization || '').replace(/^Bearer /, ''); if (!t) return null;
   const h = tokHash(t), s = sessions.get(h), now = Date.now();
-  if (!s || now - s.seen > IDLE || now - s.created > MAX_AGE) { if (s) { sessions.delete(h); if (STATE.sess) delete STATE.sess[h]; } return null; }
+  if (!s || now - s.seen > IDLE || now - s.created > MAX_AGE || (s.role === 'sup' && !STATE.sup)) { if (s) { sessions.delete(h); if (STATE.sess) delete STATE.sess[h]; } return null; }
   s.seen = now; return h;
 }
-function addSession() {
+function addSession(role) {
   const t = crypto.randomBytes(24).toString('hex'), h = tokHash(t), now = Date.now();
-  sessions.set(h, { seen: now, created: now });
-  STATE.sess = STATE.sess || {}; STATE.sess[h] = now;
-  for (const k in STATE.sess) if (now - STATE.sess[k] > MAX_AGE) { delete STATE.sess[k]; sessions.delete(k); }
+  sessions.set(h, { seen: now, created: now, role });
+  STATE.sess = STATE.sess || {}; STATE.sess[h] = { at: now, role };
+  for (const k in STATE.sess) if (now - sAt(STATE.sess[k]) > MAX_AGE) { delete STATE.sess[k]; sessions.delete(k); }
   return t;
 }
 const eq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 /* registered kiosk devices: a secret key lives on the device, only its hash is stored */
-const devOk = req => { const k = String(req.headers['x-device-key'] || ''); if (!k) return false; const h = sha(k); return (STATE.devices || []).some(d => eq(d.hash, h)); };
+const devOf = req => { const k = String(req.headers['x-device-key'] || ''); if (!k) return null; const h = sha(k); return (STATE.devices || []).find(d => eq(d.hash, h)) || null; };
+const devOk = req => !!devOf(req);
 const curHash = () => ENV_HASH || STATE.adminHash || DEFAULT_HASH;
 
 /* ---------- http ---------- */
@@ -209,43 +290,87 @@ async function api(req, res, u) {
     return send(res, 200, { students: st, stats: kioskStats(), cfg: { thr: c.thr, blink: c.blink, gap: c.gap, pause: c.pause, photos: c.photos, auto: c.auto, autoOut: c.autoOut, autoGap: c.autoGap } });
   }
   if (r === 'punch' && req.method === 'POST') {
-    if (STATE.lockDevices && !devOk(req)) return send(res, 403, { ok: false, err: 'This device is not registered for punching. Ask the admin.' });
+    const dev = devOf(req);
+    if (STATE.lockDevices && !dev) return send(res, 403, { ok: false, err: 'This device is not registered for punching. Ask the admin.' });
     const b = await body(req), db = STATE.db;
     if (!isDesc(b.desc)) return send(res, 400, { err: 'Bad face data. Please try again.' });
+    /* a punch saved on the tablet while the internet was down: use the time it happened (corrected for the tablet's clock) */
+    let when = Date.now(), late = false;
+    if (b.at != null) {
+      const skew = isFinite(+b.sentAt) ? Date.now() - +b.sentAt : 0;
+      when = +b.at + (Math.abs(skew) < 7 * 864e5 ? skew : 0); late = true;
+      if (!isFinite(when) || when > Date.now() + 120000 || when < Date.now() - 3 * 864e5) return send(res, 200, { ok: false, drop: true, err: 'This saved punch is too old to send.' });
+      STATE.qids = Array.isArray(STATE.qids) ? STATE.qids : [];
+      if (b.qid && STATE.qids.includes(String(b.qid))) return send(res, 200, { ok: true, dup: true });
+    }
     const m = match(b.desc, db); if (!m) return send(res, 200, { ok: false, err: 'Face not recognized' });
-    const s = db.students[m.id], { date, hm } = nowParts();
+    const s = db.students[m.id], { date, hm } = nowParts(when);
     if (!isObj(s.days)) s.days = {}; const d = isObj(s.days[date]) ? s.days[date] : {}, gap = (+db.cfg.gap || 0) * 1000;
-    if (d.ts && Date.now() - d.ts < gap) { const last = FIELDS.slice().reverse().map(f => d[f]).find(Boolean); return send(res, 200, Object.assign({ ok: false, soft: true, name: s.name, err: 'Already punched at ' + (last ? f12(last) : '') + '. Wait a moment.', avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg))); }
+    if (isObj(s.appr) && s.appr[date.slice(0, 7)]) return send(res, 200, { ok: false, name: s.name, err: 'This month is already approved by the supervisor. Ask the admin.', avatar: s.avatar || '', stats: kioskStats() });
+    if (!late && d.ts && Date.now() - d.ts < gap) { const last = FIELDS.slice().reverse().map(f => d[f]).find(Boolean); return send(res, 200, Object.assign({ ok: false, soft: true, name: s.name, err: 'Already punched at ' + (last ? f12(last) : '') + '. Wait a moment.', avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg))); }
     const pk = pickSlot(d, b.mode, hm, db.cfg); if (!pk.slot) return send(res, 200, Object.assign({ ok: false, soft: !!pk.soft, name: s.name, err: pk.err, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
-    d[pk.slot] = hm; d.ts = Date.now(); if (d.note === undefined) d.note = ''; if (isObj(d.man)) { delete d.man[pk.slot]; if (!Object.keys(d.man).length) delete d.man; } s.days[date] = d; STATE.rev++;
+    d[pk.slot] = hm; d.ts = late ? Math.max(+d.ts || 0, when) : Date.now(); if (d.note === undefined) d.note = ''; if (isObj(d.man)) { delete d.man[pk.slot]; if (!Object.keys(d.man).length) delete d.man; } s.days[date] = d; STATE.rev++;
     // learn: keep a few samples from the punching camera itself, so recognition gets surer every day
     if (m.d > 0.3) { if (s.faces.length >= 12) s.faces.splice(Math.min(5, s.faces.length - 1), 1); s.faces.push(b.desc.map(x => Math.round(x * 1e5) / 1e5)); }
-    if (b.photo && typeof b.photo === 'string' && b.photo.startsWith('data:image/') && b.photo.length < 400000 && db.cfg.photos) await store.putPhoto(m.id + '|' + date + '|' + pk.slot, b.photo).catch(e => console.error('Could not save the punch photo:', e.message));
+    if (late && b.qid) { STATE.qids.push(String(b.qid)); if (STATE.qids.length > 500) STATE.qids.splice(0, STATE.qids.length - 500); }
+    if (!late && b.photo && typeof b.photo === 'string' && b.photo.startsWith('data:image/') && b.photo.length < 400000 && db.cfg.photos) await store.putPhoto(m.id + '|' + date + '|' + pk.slot, b.photo).catch(e => console.error('Could not save the punch photo:', e.message));
     await persist();
-    return send(res, 200, Object.assign({ ok: true, name: s.name, slot: pk.slot, label: LABEL[pk.slot], time: f12(hm), avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
+    audit('Face · ' + (dev ? dev.name : 'kiosk'), m.id, date.slice(0, 7), 'punch', dlabel(date) + ' · ' + LABEL[pk.slot] + ' ' + f12(hm) + (late ? ' (saved offline, sent later)' : ''));
+    return send(res, 200, Object.assign({ ok: true, late, name: s.name, slot: pk.slot, label: LABEL[pk.slot], time: f12(hm), date, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
   }
   if (r === 'login' && req.method === 'POST') {
     const f = fails.get(ip) || { n: 0, until: 0 };
     if (f.until > Date.now()) return send(res, 200, { ok: false, err: 'Too many tries. Wait ' + Math.ceil((f.until - Date.now()) / 1000) + ' seconds.' });
     const b = await body(req, 5e3);
-    if (eq(adminHash(String(b.u || ''), String(b.p || '')), curHash())) { fails.delete(ip); const t = addSession(); await persist(); return send(res, 200, { ok: true, token: t }); }
+    if (eq(adminHash(String(b.u || ''), String(b.p || '')), curHash())) { fails.delete(ip); const t = addSession('admin'); await persist(); return send(res, 200, { ok: true, token: t, role: 'admin' }); }
+    if (isObj(STATE.sup) && STATE.sup.hash && eq(supHash(String(b.u || ''), String(b.p || '')), STATE.sup.hash)) { fails.delete(ip); const t = addSession('sup'); await persist(); audit('Supervisor ' + STATE.sup.name, '', '', 'login', 'Signed in'); return send(res, 200, { ok: true, token: t, role: 'sup', name: STATE.sup.name }); }
     f.n++; if (f.n >= 5) { f.n = 0; f.until = Date.now() + 30000; } fails.set(ip, f);
     if (fails.size > 5000) fails.clear();
     return send(res, 200, { ok: false, err: f.until > Date.now() ? 'Too many tries. Wait 30 seconds.' : 'Wrong username or password' });
   }
   const tok = auth(req); if (!tok) return send(res, 401, { err: 'login' });
+  const role = sessions.get(tok).role === 'sup' ? 'sup' : 'admin', supName = isObj(STATE.sup) ? STATE.sup.name : '';
+  const who = role === 'sup' ? 'Supervisor ' + supName : 'Admin';
   if (r === 'logout') { sessions.delete(tok); if (STATE.sess) delete STATE.sess[tok]; await persist(); return send(res, 200, { ok: true }); }
-  if (r === 'admin/db' && req.method === 'GET') return send(res, 200, u.query.since && +u.query.since === STATE.rev ? { rev: STATE.rev, same: true } : { rev: STATE.rev, db: STATE.db });
+  if (r === 'admin/db' && req.method === 'GET') return send(res, 200, u.query.since && +u.query.since === STATE.rev ? { rev: STATE.rev, same: true, role, supName } : { rev: STATE.rev, db: STATE.db, role, supName });
+  if (r === 'admin/photos' && req.method === 'GET') { if (!u.query.sid) return send(res, 200, {}); return send(res, 200, await store.photos(String(u.query.sid) + '|' + String(u.query.ym || ''))); }
+  if (r === 'admin/audit' && req.method === 'GET') {
+    const q = { sid: String(u.query.sid || '').slice(0, 40), ym: /^\d{4}-\d{2}$/.test(u.query.ym || '') ? u.query.ym : '', before: +u.query.before || 0, limit: Math.min(300, Math.max(1, +u.query.limit || 100)) };
+    return send(res, 200, { items: await store.audit(q) });
+  }
+  if (r === 'sup/approve' && req.method === 'POST') {
+    if (role !== 'sup') return send(res, 403, { ok: false, err: 'Only the supervisor can approve a month.' });
+    const b = await body(req, 2e3), st = STATE.db.students[b.sid], ym = String(b.ym || '');
+    if (!st || !/^\d{4}-\d{2}$/.test(ym)) return send(res, 400, { ok: false, err: 'Pick a student and a month' });
+    if (ym > nowParts().date.slice(0, 7)) return send(res, 400, { ok: false, err: 'That month has not started yet.' });
+    if (!isObj(st.appr)) st.appr = {};
+    if (b.on) st.appr[ym] = { by: supName, at: Date.now() }; else delete st.appr[ym];
+    if (!Object.keys(st.appr).length) delete st.appr;
+    STATE.rev++; await persist();
+    const [y, mo] = ym.split('-').map(Number);
+    audit(who, b.sid, ym, 'approve', (b.on ? 'Approved ' : 'Reopened ') + MON[mo - 1] + ' ' + y);
+    return send(res, 200, { ok: true, rev: STATE.rev, appr: st.appr || {} });
+  }
+  if (role === 'sup') return send(res, 403, { ok: false, err: 'The supervisor account can only view and approve.' });
   if (r === 'admin/ops' && req.method === 'POST') {
     const b = await body(req); if (!Array.isArray(b.ops)) return send(res, 400, { err: 'bad ops' });
     if (b.ops.length > 20000) return send(res, 413, { err: 'Too many changes at once' });
     const next = clone(STATE.db); applyOps(next, b.ops); const db = norm(next);
+    for (const id in db.students) {
+      const o = STATE.db.students[id], ap = o && isObj(o.appr) && Object.keys(o.appr).length ? o.appr : null;
+      if (!ap) { delete db.students[id].appr; continue; }
+      db.students[id].appr = clone(ap);
+      for (const ym in ap) if (monthKey(o.days, ym) !== monthKey(db.students[id].days, ym)) {
+        const [y, mo] = ym.split('-').map(Number);
+        return send(res, 409, { ok: false, err: o.name + ': ' + MON[mo - 1] + ' ' + y + ' is approved by the supervisor, so it cannot be changed. Ask them to reopen it.' });
+      }
+    }
     const removed = Object.keys(STATE.db.students).filter(id => !db.students[id]);
-    STATE.db = db; STATE.rev++; await persist();
+    const before = STATE.db; STATE.db = db; STATE.rev++; await persist();
+    try { auditDiff(before, db, who); } catch (e) { console.error('Could not record the change history:', e.message); }
     for (const id of removed) await store.delPhotos(id + '|').catch(e => console.error('Could not delete photos:', e.message));
     return send(res, 200, { rev: STATE.rev });
   }
-  if (r === 'admin/photos' && req.method === 'GET') { if (!u.query.sid) return send(res, 200, {}); return send(res, 200, await store.photos(String(u.query.sid) + '|' + String(u.query.ym || ''))); }
   if (r === 'admin/credentials' && req.method === 'POST') {
     if (ENV_HASH) return send(res, 409, { err: 'The admin login is set by the ADMIN_PASSWORD variable on the server. Change it there.' });
     const b = await body(req, 5e3); if (!b.u || String(b.p || '').length < 6) return send(res, 400, { err: 'Enter a username and a password of at least 6 characters' });
@@ -257,17 +382,48 @@ async function api(req, res, u) {
     if ((STATE.devices || []).length >= 20) return send(res, 400, { err: 'Too many devices. Remove one first.' });
     const key = crypto.randomBytes(24).toString('hex'), id = crypto.randomBytes(4).toString('hex');
     STATE.devices = (STATE.devices || []).concat([{ id, name, hash: sha(key), at: Date.now() }]); await persist();
+    audit(who, '', '', 'device', 'Registered punching device “' + name + '”');
     return send(res, 200, { ok: true, id, key });
   }
   if (r === 'admin/device/delete' && req.method === 'POST') {
-    const b = await body(req, 2e3); STATE.devices = (STATE.devices || []).filter(d => d.id !== b.id);
-    await persist(); return send(res, 200, { ok: true, lock: !!STATE.lockDevices });
+    const b = await body(req, 2e3), gone = (STATE.devices || []).find(d => d.id === b.id); STATE.devices = (STATE.devices || []).filter(d => d.id !== b.id);
+    await persist(); if (gone) audit(who, '', '', 'device', 'Removed punching device “' + gone.name + '”');
+    return send(res, 200, { ok: true, lock: !!STATE.lockDevices });
   }
   if (r === 'admin/devlock' && req.method === 'POST') {
     const b = await body(req, 2e3);
-    STATE.lockDevices = !!b.on; await persist(); return send(res, 200, { ok: true, lock: STATE.lockDevices });
+    const was = !!STATE.lockDevices; STATE.lockDevices = !!b.on; await persist();
+    if (was !== STATE.lockDevices) audit(who, '', '', 'device', 'Device lock turned ' + (STATE.lockDevices ? 'on' : 'off'));
+    return send(res, 200, { ok: true, lock: STATE.lockDevices });
   }
-  if (r === 'admin/erase' && req.method === 'POST') { STATE.db = norm({}); STATE.rev++; await persist(); await store.delPhotos('').catch(e => console.error('Could not delete photos:', e.message)); return send(res, 200, { ok: true }); }
+  if (r === 'admin/supervisor' && req.method === 'GET') return send(res, 200, isObj(STATE.sup) ? { set: true, u: STATE.sup.u, name: STATE.sup.name } : { set: false });
+  if (r === 'admin/supervisor' && req.method === 'POST') {
+    const b = await body(req, 5e3);
+    if (b.off) { STATE.sup = null; for (const [h, x] of sessions) if (x.role === 'sup') { sessions.delete(h); if (STATE.sess) delete STATE.sess[h]; } await persist(); audit(who, '', '', 'supervisor', 'Supervisor account removed'); return send(res, 200, { ok: true, set: false }); }
+    const un = String(b.u || '').trim(), name = String(b.name || '').trim().slice(0, 60), pw = String(b.p || '');
+    if (!un || !name) return send(res, 400, { ok: false, err: 'Enter the supervisor\'s name and a username' });
+    if (!pw && !(isObj(STATE.sup) && STATE.sup.u.toLowerCase() === un.toLowerCase())) return send(res, 400, { ok: false, err: 'Enter a password of at least 6 characters' });
+    if (pw && pw.length < 6) return send(res, 400, { ok: false, err: 'Enter a password of at least 6 characters' });
+    if (eq(adminHash(un, pw), curHash())) return send(res, 400, { ok: false, err: 'Use a different login from the admin' });
+    STATE.sup = { u: un, name, hash: pw ? supHash(un, pw) : STATE.sup.hash, at: Date.now() };
+    await persist(); audit(who, '', '', 'supervisor', 'Supervisor account set for ' + name);
+    return send(res, 200, { ok: true, set: true, u: un, name });
+  }
+  if (r === 'admin/snaps' && req.method === 'GET') return send(res, 200, { items: await store.snaps() });
+  if (r === 'admin/snap' && req.method === 'GET') {
+    const day = String(u.query.day || ''); if (!SNAP_KEY.test(day)) return send(res, 400, { ok: false, err: 'Bad backup name' });
+    const v = await store.getSnap(day); return v ? send(res, 200, v) : send(res, 404, { ok: false, err: 'That backup is gone' });
+  }
+  if (r === 'admin/snap/now' && req.method === 'POST') { const day = nowParts().date + '-manual-' + stamp(); await snapshot(day); audit(who, '', '', 'backup', 'Backup made (' + day + ')'); return send(res, 200, { ok: true, day }); }
+  if (r === 'admin/snap/restore' && req.method === 'POST') {
+    const b = await body(req, 2e3), day = String(b.day || ''); if (!SNAP_KEY.test(day)) return send(res, 400, { ok: false, err: 'Bad backup name' });
+    const v = await store.getSnap(day); if (!v || !isObj(v.db)) return send(res, 404, { ok: false, err: 'That backup is gone' });
+    await snapshot(nowParts().date + '-before-restore-' + stamp());
+    STATE.db = norm(clone(v.db)); STATE.rev++; await persist();
+    audit(who, '', '', 'backup', 'Restored the backup from ' + day);
+    return send(res, 200, { ok: true, rev: STATE.rev });
+  }
+  if (r === 'admin/erase' && req.method === 'POST') { await snapshot(nowParts().date + '-before-erase-' + stamp()).catch(e => console.error('Could not back up before erasing:', e.message)); audit(who, '', '', 'backup', 'Erased all students and records (a backup was made first)'); STATE.db = norm({}); STATE.rev++; await persist(); await store.delPhotos('').catch(e => console.error('Could not delete photos:', e.message)); return send(res, 200, { ok: true }); }
   return send(res, 404, { err: 'not found' });
 }
 
@@ -308,7 +464,8 @@ async function main() {
   if (STATE.thrV !== 2) { if (!(+STATE.db.cfg.thr) || +STATE.db.cfg.thr <= 0.5) STATE.db.cfg.thr = 0.55; STATE.thrV = 2; try { await persist(); } catch (e) {} }
   if (STATE.lockV !== 2) { STATE.lockDevices = true; STATE.lockV = 2; STATE.devices = Array.isArray(STATE.devices) ? STATE.devices : []; try { await persist(); } catch (e) { console.error('Could not save the device lock:', e.message); } }
   const now = Date.now(); STATE.sess = isObj(STATE.sess) ? STATE.sess : {};
-  for (const h in STATE.sess) { if (now - STATE.sess[h] < MAX_AGE) sessions.set(h, { seen: now, created: STATE.sess[h] }); else delete STATE.sess[h]; }
+  for (const h in STATE.sess) { const v = STATE.sess[h], at = sAt(v), role = isObj(v) && v.role === 'sup' ? 'sup' : 'admin'; if (now - at < MAX_AGE) sessions.set(h, { seen: now, created: at, role }); else delete STATE.sess[h]; }
+  await snapTick(); setInterval(snapTick, 20 * 60 * 1000).unref();
   const srv = http.createServer((req, res) => {
     let u; try { const x = new URL(req.url, 'http://localhost'); u = { pathname: x.pathname, query: Object.fromEntries(x.searchParams) }; } catch (e) { res.writeHead(400); return res.end(); }
     if (u.pathname.startsWith('/api/')) api(req, res, u).catch(e => {

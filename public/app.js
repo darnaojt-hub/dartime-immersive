@@ -61,7 +61,7 @@ function normalize(o) {
   if (!Array.isArray(cfg.workDays)) cfg.workDays = CFG.workDays;
   if (!(o.cfg && o.cfg.wdv >= 3)) { cfg.wdv = 3; const w = JSON.stringify(cfg.workDays); if (w === '[1,2,3,4,5]' || w === '[0,5,6]') cfg.workDays = [1,2,3,4]; }
   const st = {};
-  for (const id in o.students) { const s = o.students[id]; if (s && typeof s === 'object') st[id] = {id, name:String(s.name || 'Student'), faces:Array.isArray(s.faces) ? s.faces : [], req:s.req || null, end:s.end || '', consent:!!s.consent, school:s.school || '', course:s.course || '', avatar:s.avatar || '', days:(s.days && typeof s.days === 'object') ? s.days : {}}; }
+  for (const id in o.students) { const s = o.students[id]; if (s && typeof s === 'object') st[id] = {id, name:String(s.name || 'Student'), faces:Array.isArray(s.faces) ? s.faces : [], req:s.req || null, end:s.end || '', consent:!!s.consent, school:s.school || '', course:s.course || '', avatar:s.avatar || '', days:(s.days && typeof s.days === 'object') ? s.days : {}}; if (st[id] && s.appr && typeof s.appr === 'object' && !Array.isArray(s.appr) && Object.keys(s.appr).length) st[id].appr = s.appr; }
   return {v:2, sample:!!o.sample, cfg, students:st};
 }
 function load() { try { const raw = localStorage.getItem(KEY); if (raw) { const d = normalize(JSON.parse(raw)); if (d) return d; } } catch (e) {} return seed(); }
@@ -100,18 +100,18 @@ function diffOps(a, b) {
 }
 function setSaved(t) { const el = $('saved'); if (el && el.textContent !== t) el.textContent = t; }
 async function pushOps() {
-  syncT = 0; if (!REMOTE || !isAdmin) return;
+  syncT = 0; if (!REMOTE || !canEdit()) return;
   const snap = jclone(DB), ops = diffOps(BASE, snap);
   if (!ops.length) { setSaved('Saved on server'); return; }
   syncing = true;
   const r = await api('admin/ops', {json:{ops}});
   syncing = false;
-  if (r.ok) { pushFails = 0; BASE = snap; lastRev = r.j.rev; setSaved('Saved ' + f12(nowHM())); return; }
+  if (r.ok) { pushFails = 0; BASE = snap; lastRev = r.j.rev; setSaved('Saved ' + f12(nowHM())); if (tab === 'log') loadHistorySoon(); return; }
   if (!isAdmin || r.status === 401) return;
   if (r.status === 0) { setSaved('Offline, will save when back online'); syncT = setTimeout(pushOps, 5000); return; }
   pushFails++;
   if (pushFails >= 3 || (r.status >= 400 && r.status < 500)) {
-    pushFails = 0; toast('That change could not be saved. Showing the latest data from the server.', 'bad');
+    pushFails = 0; toast(r.status === 409 && r.j.err ? r.j.err : 'That change could not be saved. Showing the latest data from the server.', 'bad');
     await loadAdmin(); setSaved('Reloaded from server'); return;
   }
   setSaved('Retrying…'); syncT = setTimeout(pushOps, 2500 * pushFails);
@@ -127,13 +127,14 @@ async function loadKiosk() {
   const st = {}; r.j.students.forEach(x => { st[x.id] = {id:x.id, name:x.name, faces:x.faces, days:{}}; });
   DB = normalize({students:st, cfg:r.j.cfg}); DB.sample = false; setSaved(''); if (r.j.stats) { kStats = r.j.stats; kStatsAt = Date.now(); } setCheck('server', 'ok', 'Online');
   if (serverDown) { serverDown = false; if (cam.running && !cam.enroll) setStatus(idleMsg()); }
+  if (qGet().length) flushQueue();
   if (typeof renderAll === 'function' && $('board')) { renderSelects(); renderDerived(); }
 }
 async function restoreSession() {
   let t = ''; try { t = localStorage.getItem(TKEY) || ''; } catch (e) {} if (!t) return;
   TOKEN = t;
   const r = await api('admin/db'), d = r.ok ? normalize(r.j.db) : null;
-  if (d) { isAdmin = true; lastAct = Date.now(); DB = d; DB.sample = false; BASE = jclone(DB); lastRev = r.j.rev; selId = null; }
+  if (d) { setRole(r.j); isAdmin = true; lastAct = Date.now(); DB = d; DB.sample = false; BASE = jclone(DB); lastRev = r.j.rev; selId = null; }
   else if (r.status === 401) setToken(''); /* offline: keep the token and try again next time */
 }
 async function loadDevices() {
@@ -147,12 +148,12 @@ async function loadDevices() {
 }
 async function loadAdmin() {
   const r = await api('admin/db'), d = r.ok ? normalize(r.j.db) : null; if (!d) return false;
-  clearTimeout(syncT); syncT = 0; pushFails = 0;
+  setRole(r.j); clearTimeout(syncT); syncT = 0; pushFails = 0;
   const keep = selId; DB = d; DB.sample = false; BASE = jclone(DB); lastRev = r.j.rev; selId = DB.students[keep] ? keep : null; renderAll(); return true;
 }
-function adminExpired() { if (!isAdmin) return; setToken(''); isAdmin = false; clearTimeout(syncT); syncT = 0; loadKiosk().then(() => { applyLock(); }); toast('Logged out. Please log in again.', 'warn'); }
+function adminExpired() { if (!isAdmin) return; setToken(''); isAdmin = false; ROLE = 'admin'; clearTimeout(syncT); syncT = 0; loadKiosk().then(() => { applyLock(); }); toast('Logged out. Please log in again.', 'warn'); }
 async function doLogout(msg) {
-  if (REMOTE) { if (syncT) { clearTimeout(syncT); await pushOps(); } try { await api('logout', {json:{}}); } catch (e) {} setToken(''); isAdmin = false; await loadKiosk(); }
+  if (REMOTE) { if (syncT) { clearTimeout(syncT); await pushOps(); } try { await api('logout', {json:{}}); } catch (e) {} setToken(''); isAdmin = false; ROLE = 'admin'; await loadKiosk(); }
   else isAdmin = false;
   applyLock(); toast(msg || 'Logged out');
 }
@@ -162,11 +163,11 @@ async function pullAdmin() {
   if (!$('modal').hidden) return;
   const r = await api('admin/db?since=' + lastRev);
   if (!r.ok || r.j.same || r.j.rev === lastRev || syncT || syncing || !isAdmin) return;
-  const d = normalize(r.j.db); if (!d) return;
+  const d = normalize(r.j.db); if (!d) return; setRole(r.j);
   const keep = selId; DB = d; DB.sample = false; BASE = jclone(DB); lastRev = r.j.rev; selId = DB.students[keep] ? keep : null; renderAll();
 }
 function save() {
-  if (REMOTE) { if (isAdmin) { clearTimeout(syncT); syncT = setTimeout(pushOps, 350); setSaved('Saving…'); } return; }
+  if (REMOTE) { if (canEdit()) { clearTimeout(syncT); syncT = setTimeout(pushOps, 350); setSaved('Saving…'); } return; }
   try { localStorage.setItem(KEY, JSON.stringify(DB)); setSaved('Saved ' + f12(nowHM())); }
   catch (e) { toast('Could not save. Browser storage may be full or blocked.', 'bad'); }
 }
@@ -338,7 +339,11 @@ const sha256 = (() => {
 /* ---------- admin login ---------- */
 const ADMIN_DEFAULT = 'a8badc16b480c4e99f83ff4e18398785ce883f4f556725c0dd7d40730af8c953';
 let isAdmin = false, lastAct = Date.now(), fails = 0, lockUntil = 0;
-const locked = () => !isAdmin;
+let ROLE = 'admin', SUPNAME = '';
+const isSup = () => isAdmin && ROLE === 'sup';
+const canEdit = () => isAdmin && ROLE !== 'sup';
+const locked = () => !canEdit();
+const setRole = j => { if (j && j.role) ROLE = j.role === 'sup' ? 'sup' : 'admin'; if (j && j.supName !== undefined) SUPNAME = j.supName || ''; };
 const adminHash = (u, p) => sha256('ojt-admin:' + String(u).trim().toLowerCase() + ':' + p);
 function askLogin() {
   return new Promise(res => {
@@ -359,9 +364,10 @@ function askLogin() {
       if (REMOTE) {
         const r = await api('login', {json:{u:$('lgU').value, p:$('lgP').value}});
         if (!r.ok || !r.j.token) { reset(); err(r.j.err || 'Wrong username or password'); if (r.status !== 0) { $('lgP').value = ''; } $('lgP').focus(); return; }
-        setToken(r.j.token); isAdmin = true; lastAct = Date.now(); modalClose = null; closeModal(); applyLock(); finish(true);
+        setToken(r.j.token); ROLE = r.j.role === 'sup' ? 'sup' : 'admin'; SUPNAME = r.j.name || ''; isAdmin = true; lastAct = Date.now(); modalClose = null; closeModal(); applyLock(); finish(true);
         if (!await loadAdmin()) toast('Logged in, but the student data did not load. Please reload the page.', 'bad');
-        toast('Welcome, admin');
+        toast(ROLE === 'sup' ? 'Welcome, ' + (SUPNAME || 'supervisor') + '. You can view and approve.' : 'Welcome, admin');
+        if (ROLE === 'sup' && tab === 'punch') setTab('log');
         return;
       }
       const wait = lockUntil - Date.now();
@@ -372,13 +378,14 @@ function askLogin() {
   });
 }
 function applyLock() {
-  document.body.classList.toggle('is-admin', isAdmin);
+  document.body.classList.toggle('is-admin', isAdmin); document.body.classList.toggle('is-sup', isSup());
   const b = $('lockBtn'); b.querySelector('use').setAttribute('href', isAdmin ? '#i-out' : '#i-lock');
   b.querySelector('.lbl-t').textContent = isAdmin ? 'Log out' : 'Admin login'; b.setAttribute('aria-label', isAdmin ? 'Log out of admin' : 'Admin login');
   $('logLock').hidden = isAdmin;
   if (!isAdmin && tab !== 'punch') setTab('punch');
+  if (isSup() && (tab === 'students' || tab === 'settings')) setTab('log');
   if (typeof renderManual === 'function') renderManual();
-  document.querySelectorAll('#logBody input, #logBody .x').forEach(el => { el.disabled = !isAdmin; });
+  logReadonly();
   requestAnimationFrame(() => moveInk(true));
   if (typeof renderLockCheck === 'function') renderLockCheck();
 }
@@ -450,15 +457,26 @@ function renderBoard() {
   const to = [cnt.on, cnt.lunch, cnt.done, cnt.out];
   $('tiles').innerHTML = TILE_DEF.map((t, i) => '<div class="tile ' + t[0] + '"><span class="ti">' + icon(t[2]) + '</span><b>' + (fx.tv[i] || 0) + '</b><span>' + t[1] + '</span></div>').join('');
   fx.tiles(to);
-  $('board').innerHTML = '<ul class="blist">' + list.map(s => {
+  /* days with a Time in but no Time out (last 45 days, before today) */
+  const since = keyOf(new Date(nowPH().getTime() - 45 * 864e5)), miss = [];
+  list.forEach(s => { for (const k in s.days) if (k >= since && missOut(s.days[k], k, tk)) miss.push([s, k]); });
+  miss.sort((a, b) => b[1].localeCompare(a[1]));
+  const missHTML = miss.length ? '<div class="miss"><div class="miss-h">' + icon('i-alert') + '<b>Missing Time out</b><span class="pill">' + miss.length + '</span></div><ul>' + miss.slice(0, 8).map(([s, k]) => '<li><span class="nm">' + esc(s.name) + '<small>' + esc(fdate(new Date(k + 'T00:00:00'))) + ' · Time in ' + f12(s.days[k].in) + '</small></span>' + (canEdit() && !apprOf(s, k.slice(0, 7)) ? '<button class="btn btn-quiet btn-sm" type="button" data-fix="' + s.id + '|' + k + '">' + icon('i-clock') + 'Add Time out</button>' : '') + '</li>').join('') + '</ul>' + (miss.length > 8 ? '<p class="muted">And ' + (miss.length - 8) + ' more in the Month log.</p>' : '') + '</div>' : '';
+  $('board').innerHTML = missHTML + '<ul class="blist">' + list.map(s => {
     const d = s.days[tk] || {}, st = dayStatus(d), last = [...FIELDS].reverse().find(f => d[f]);
     const chips = FIELDS.filter(f => d[f]).map(f => '<button class="pchip" type="button" data-rm="' + s.id + '|' + tk + '|' + f + '" title="Remove this punch" aria-label="Remove ' + SLOTS[f][0] + ' at ' + f12(d[f]) + ' for ' + esc(s.name) + '"><span>' + SLOTS[f][0] + ' <b>' + f12(d[f]) + '</b>' + (d.man && d.man[f] ? ' <i class="mk" title="Typed by the admin">✎</i>' : '') + '</span>' + icon('i-x') + '</button>').join('');
     return '<li>' + avatarHTML(s, 'avs') + '<span class="nm">' + esc(s.name) + '<small>' + (last ? SLOTS[last][0] + ' · ' + f12(d[last]) : 'No punch yet') + '</small></span><span class="st ' + st[1] + '">' + st[0] + '</span><span class="hrs">' + (d.in ? fdur(calc(d, nowMin()).total) : '–') + '</span>' + (chips ? '<div class="pchips">' + chips + '</div>' : '') + '</li>';
   }).join('') + '</ul>';
 }
+function fixMissing(sid, k) {
+  const sel = $('manSel'); sel.value = sid; sel.dataset.init = '1'; $('manDate').value = k; manType = 'out'; $('manTime').value = '';
+  $('manTime').dataset.cleared = '1'; renderManual(); delete $('manTime').dataset.cleared; $('manualCard').scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'});
+  setTimeout(() => { $('manTime').focus(); }, 350); toast('Type the Time out, then Save', 'info');
+}
 /* admin: take back a wrong punch (wrong type, wrong person, by mistake) */
 function removePunch(sid, k, f, after) {
-  const s = DB.students[sid], d = s && s.days[k]; if (!isAdmin || !d || !d[f]) return;
+  const s = DB.students[sid], d = s && s.days[k]; if (!canEdit() || !d || !d[f]) return;
+  if (apprOf(s, k.slice(0, 7))) { toast('That month is approved by the supervisor, so it cannot be changed.', 'bad'); return; }
   const dt = new Date(k + 'T00:00:00'), when = k === keyOf(nowPH()) ? 'today' : fdate(dt);
   openModal('<h2>Remove this punch?</h2><p class="lead"><b>' + esc(s.name) + '</b> · ' + SLOTS[f][0] + ' at ' + f12(d[f]) + ' ' + when + '.</p><p class="muted">Use this when someone punched the wrong type or by mistake. They can punch again right away.</p><div class="row"><button class="btn btn-danger" id="rmYes" type="button">' + icon('i-trash') + 'Remove punch</button><button class="btn btn-quiet" id="rmNo" type="button">Cancel</button></div>');
   $('rmNo').onclick = closeModal;
@@ -506,15 +524,73 @@ function renderProg() {
 }
 function monthLabel() { return new Date(view.y, view.m, 1).toLocaleDateString('en', {month:'long', year:'numeric'}); }
 let logToken = 0;
+const viewYm = () => view.y + '-' + String(view.m + 1).padStart(2, '0');
+const apprOf = (s, ym) => (s && s.appr && s.appr[ym]) || null;
+const missOut = (d, k, tk) => !!(d && d.in && !d.out && k < tk && !(d.note && /HOLIDAY|ABSENT|LEAVE|NO WORK/i.test(d.note)));
+function logReadonly() {
+  const ro = locked() || !!apprOf(cur(), viewYm());
+  document.querySelectorAll('#logBody input, #logBody .x, #logBody .addt').forEach(el => { el.disabled = ro; });
+}
+function renderAppr() {
+  const el = $('apprBar'), s = cur(); if (!el) return;
+  if (!REMOTE || !isAdmin || !s) { el.hidden = true; return; }
+  const ym = viewYm(), a = apprOf(s, ym), nowYm = keyOf(nowPH()).slice(0, 7);
+  el.hidden = false; el.classList.toggle('ok', !!a);
+  let html = a ? '<span class="ap-ic">' + icon('i-check') + '</span><span class="ap-t"><b>Approved</b> by ' + esc(a.by || 'the supervisor') + ' on ' + esc(fdate(new Date(a.at))) + '. The times in this month are final.</span>'
+    : '<span class="ap-ic">' + icon('i-shield') + '</span><span class="ap-t">' + (isSup() ? 'Check the times below, then approve this month for ' + esc(s.name) + '.' : '<b>Not approved yet</b> by the supervisor.') + '</span>';
+  if (isSup() && ym <= nowYm) html += '<button class="btn ' + (a ? 'btn-quiet' : 'btn-primary') + '" id="apprBtn" type="button">' + icon(a ? 'i-reset' : 'i-check') + '<span>' + (a ? 'Reopen ' : 'Approve ') + esc(monthLabel()) + '</span></button>';
+  el.innerHTML = html;
+  if ($('apprBtn')) $('apprBtn').onclick = () => setApproval(s.id, ym, !a);
+}
+async function setApproval(sid, ym, on) {
+  const go = async () => {
+    const b = $('apprBtn'); if (b) b.disabled = true;
+    const r = await api('sup/approve', {json:{sid, ym, on}});
+    if (!r.ok || !r.j.ok) { if (b) b.disabled = false; toast(r.j.err || 'Could not save. Please try again.', 'bad'); return; }
+    const st = DB.students[sid]; if (st) { if (Object.keys(r.j.appr || {}).length) st.appr = r.j.appr; else delete st.appr; }
+    if (BASE && BASE.students[sid]) BASE.students[sid].appr = st && st.appr ? jclone(st.appr) : undefined;
+    lastRev = r.j.rev; renderLog(); toast(on ? monthLabel() + ' approved' : monthLabel() + ' reopened for changes', 'ok'); loadHistory();
+  };
+  if (on) return go();
+  openModal('<h2>Reopen ' + esc(monthLabel()) + '?</h2><p class="lead">The admin will be able to change the times of ' + esc((DB.students[sid] || {}).name || '') + ' in this month again. Approve it again after checking.</p><div class="row"><button class="btn btn-primary" id="roYes" type="button">' + icon('i-reset') + 'Reopen</button><button class="btn btn-quiet" id="roNo" type="button">Cancel</button></div>');
+  $('roNo').onclick = closeModal; $('roYes').onclick = () => { closeModal(); go(); };
+}
+/* change history: every punch, typed time, edit, removal and approval */
+const histWho = w => esc(w || '');
+const histTime = at => { const d = new Date(at); return d.toLocaleDateString('en', {month:'short', day:'numeric'}) + ', ' + d.toLocaleTimeString('en', {hour:'numeric', minute:'2-digit'}); };
+const histItem = (e, withName) => '<li class="h-' + esc(e.kind) + '"><time>' + histTime(e.at) + '</time><span class="h-who">' + histWho(e.who) + '</span><span class="h-t">' + (withName && e.name ? '<b>' + esc(e.name) + '</b> · ' : '') + esc(e.text) + '</span></li>';
+let histT = 0;
+function loadHistorySoon() { clearTimeout(histT); histT = setTimeout(loadHistory, 400); }
+async function loadHistory() {
+  const box = $('histCard'), s = cur(); if (!box) return;
+  if (!REMOTE || !isAdmin || !s) { box.hidden = true; return; }
+  box.hidden = false;
+  const r = await api('admin/audit?sid=' + encodeURIComponent(s.id) + '&ym=' + viewYm() + '&limit=150');
+  if (cur() !== s) return;
+  const items = r.ok && Array.isArray(r.j.items) ? r.j.items : null;
+  $('histList').innerHTML = !items ? '<li class="h-empty">Could not load the history.</li>' : items.length ? items.map(e => histItem(e)).join('') : '<li class="h-empty">No changes recorded for this month yet.</li>';
+}
+let allHistBefore = 0;
+async function loadAllHistory(more) {
+  if (!REMOTE || !canEdit()) return;
+  if (!more) allHistBefore = 0;
+  const r = await api('admin/audit?limit=60' + (allHistBefore ? '&before=' + allHistBefore : ''));
+  const items = r.ok && Array.isArray(r.j.items) ? r.j.items : [];
+  const html = items.map(e => histItem(e, true)).join('');
+  if (more) $('allHist').insertAdjacentHTML('beforeend', html); else $('allHist').innerHTML = html || '<li class="h-empty">No changes recorded yet.</li>';
+  if (items.length) allHistBefore = items[items.length - 1].at;
+  $('allHistMore').hidden = items.length < 60;
+}
 function renderLog() {
   const s = cur(), tk = keyOf(nowPH());
+  renderAppr(); if (tab === 'log') loadHistorySoon();
   renderProg();
   if (!s) { $('logBody').innerHTML = '<tr><td colspan="9"><div class="empty-state">' + icon('i-calendar') + '<b>No students yet</b><span>Register a student first.</span></div></td></tr>'; return; }
   const dim = new Date(view.y, view.m+1, 0).getDate(); let html = '';
   for (let n = 1; n <= dim; n++) {
     const dt = new Date(view.y, view.m, n), k = dkey(view.y, view.m, n), d = s.days[k] || {}, work = isWork(dt), has = FIELDS.some(f => d[f]) || d.note;
     html += '<tr class="' + (work ? '' : 'off') + (has ? '' : ' nodata') + (k === tk ? ' today' : '') + '"><th scope="row"><span>' + n + '<small>' + DOWS[dt.getDay()] + (k === tk ? ' · Today' : '') + '</small></span><button class="link addt" type="button" data-open="1">Add times</button></th>' +
-      FIELDS.map(f => '<td class="tm' + (d.man && d.man[f] && d[f] ? ' man' : '') + '" data-l="' + SLOTS[f][0] + '"' + (d.man && d.man[f] && d[f] ? ' title="Typed by the admin"' : '') + '><input type="time" data-k="' + k + '" data-f="' + f + '" value="' + esc(d[f] || '') + '" aria-label="' + SLOTS[f][0] + ', day ' + n + '"></td>').join('') +
+      FIELDS.map(f => '<td class="tm' + (d.man && d.man[f] && d[f] ? ' man' : '') + (f === 'out' && missOut(d, k, tk) ? ' miss' : '') + '" data-l="' + SLOTS[f][0] + '"' + (d.man && d.man[f] && d[f] ? ' title="Typed by the admin"' : f === 'out' && missOut(d, k, tk) ? ' title="Missing Time out"' : '') + '><input type="time" data-k="' + k + '" data-f="' + f + '" value="' + esc(d[f] || '') + '" aria-label="' + SLOTS[f][0] + ', day ' + n + '"></td>').join('') +
       '<td class="hrs" data-l="Hours" id="h-' + k + '"></td><td class="ph-cell" data-l="Photos" id="ph-' + k + '"></td>' +
       '<td class="nt" data-l="Remarks"><input type="text" list="noteOpts" data-k="' + k + '" data-f="note" value="' + esc(d.note || '') + '" aria-label="Remarks, day ' + n + '" placeholder="' + (work ? '' : DOWN[dt.getDay()]) + '"></td>' +
       '<td class="clr"><button class="x" type="button" data-clear="' + k + '" aria-label="Clear day ' + n + '" title="Clear this day">' + icon('i-x') + '</button></td></tr>';
@@ -538,6 +614,7 @@ function updateRow(k) {
 }
 function onLogChange(ev) {
   const t = ev.target, k = t.dataset && t.dataset.k, f = t.dataset && t.dataset.f, s = cur(); if (!k || !f || !s || locked()) return;
+  if (apprOf(s, k.slice(0, 7))) { toast('This month is approved by the supervisor, so it cannot be changed.', 'bad'); renderLog(); return; }
   const d = s.days[k] || (s.days[k] = {in:'', lo:'', li:'', out:'', note:''});
   d[f] = t.value.trim();
   if (FIELDS.includes(f)) { if (d[f]) d.man = Object.assign({}, d.man || {}, {[f]:1}); else if (d.man) { delete d.man[f]; if (!Object.keys(d.man).length) delete d.man; } }
@@ -676,6 +753,7 @@ function moveInk(instant) {
 }
 addEventListener('resize', () => { moveInk(true); if (tab === 'dtr') fitDTR(); }, {passive:true});
 function setTab(t, first) {
+  if (isSup() && (t === 'students' || t === 'settings')) t = 'log';
   const changed = tab !== t; tab = t;
   document.querySelectorAll('.tabs button').forEach(b => { const on = b.dataset.tab === t; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
   ['punch','log','dtr','students','settings'].forEach(v => { $('view-' + v).hidden = v !== t; });
@@ -687,7 +765,8 @@ function setTab(t, first) {
     if (t !== 'punch' && (cam.stream || cam.starting) && !cam.enroll) { if (cam.stream) stopCamera(); else cam.cancel = true; cam.resume = true; }
     else if (t === 'punch' && cam.resume) { cam.resume = false; cam.cancel = false; startCamera(); }
   }
-  if (t === 'settings') { loadDevices().catch(() => {}); fx.stagger(document.querySelector('.settings-grid')); }
+  if (t === 'settings') { loadDevices().catch(() => {}); loadSnaps(); loadSup(); loadAllHistory(); fx.stagger(document.querySelector('.settings-grid')); }
+  if (t === 'log') loadHistorySoon();
   if (t === 'log') renderLog(); if (t === 'dtr') { renderDTR(); idle(() => loadXLSX().catch(() => {})); } renderMonthTotals();
 }
 async function goTab(t) { if (t !== 'punch' && locked()) { if (!await askLogin()) return; } setTab(t); }
@@ -860,6 +939,7 @@ async function step() {
   if (faces.length > 1 && area(faces[1]) > 0.5 * area(f)) { cam.cand = null; drawBox(f, 'warn'); setStage('warn'); setStatus('One person at a time, please', 'warn'); return; }
   if (f.box.width < cam.video.videoWidth * 0.2) { cam.cand = null; drawBox(f, 'warn'); setStage('warn'); setStatus('Please come a little closer', 'warn'); return; }
   if (cam.enroll) return enrollStep(f);
+  if (cam.blinkTest) return blinkTestStep(f);
   const m = matchFace(f.desc);
   if (!m) {
     cam.cand = null; drawBox(f, 'warn', anyFaces() ? 'UNKNOWN' : ''); setStage('warn');
@@ -876,10 +956,16 @@ async function step() {
   if (!$('learnBtn').hidden) $('learnBtn').hidden = true;
   const s = DB.students[m.id];
   if (cam.cand && cam.cand.id === m.id) cam.cand.hits++; else cam.cand = {id:m.id, hits:1, open:false, blinked:false};
-  if (C().blink) { const e = ear(f.pts); if (e > 0.25) cam.cand.open = true; if (cam.cand.open && e < 0.2) cam.cand.blinked = true; }
+  if (C().blink) {
+    /* a blink is the eyes closing to well under their own open size, then opening again; a photo never does that */
+    const c = cam.cand, e = ear(f.pts);
+    c.emax = Math.max((c.emax || 0) * 0.97, e);
+    if (c.emax > 0.15) { if (e > c.emax * 0.86) { c.open = true; if (c.closed) c.blinked = true; } if (c.open && e < c.emax * 0.7) c.closed = true; }
+    if (!c.since) c.since = Date.now();
+  }
   drawBox(f, 'ok', s.name.toUpperCase() + '  ' + confPct(m.d) + '%'); setStage('match');
   const ready = cam.cand.hits >= 3 && (!C().blink || cam.cand.blinked);
-  if (!ready) { setStatus(s.name + (C().blink && cam.cand.hits >= 3 ? ' · blink once to confirm' : ' · hold still…'), 'ok'); return; }
+  if (!ready) { setStatus(s.name + (C().blink && cam.cand.hits >= 3 ? (Date.now() - (cam.cand.since || Date.now()) > 6000 ? ' · close your eyes for a second, then open' : ' · blink once, slowly') : ' · hold still…'), 'ok'); return; }
   cam.lastDesc = f.desc;
   if (!mode) {
     if (cam.recent && cam.recent.id === m.id && Date.now() - cam.recent.at < 90000) { setStatus(s.name + ' · recorded', 'ok'); return; }
@@ -904,6 +990,17 @@ function learnFace() {
     toast('Face added for ' + s.name + '. Look at the camera again.', 'ok'); setStatus('Face added. Look at the camera again.', 'ok');
   };
 }
+/* admin: check on this camera that a real blink is seen, before relying on the blink check */
+function blinkTestStep(f) {
+  const t = cam.blinkTest, e = ear(f.pts);
+  t.emax = Math.max((t.emax || 0) * 0.97, e);
+  if (t.emax > 0.15) { if (e > t.emax * 0.86) { t.open = true; if (t.closed) t.blinked = true; } if (t.open && e < t.emax * 0.7) t.closed = true; }
+  drawBox(f, t.blinked ? 'ok' : 'warn', 'EYES ' + Math.round(Math.min(1, e / (t.emax || 1)) * 100) + '%'); setStage(t.blinked ? 'match' : 'warn');
+  if (t.blinked) { cam.blinkTest = null; cam.pauseUntil = Date.now() + 5000; chime(true, 'in'); setStatus('Blink seen. The blink check works on this camera.', 'ok'); toast('Blink seen. You can keep the blink check on.', 'ok'); return; }
+  if (Date.now() - t.start > 20000) { cam.blinkTest = null; cam.pauseUntil = Date.now() + 5000; chime(false); setStatus('No blink seen. Leave the blink check off on this camera.', 'warn'); toast('No blink seen in 20 seconds. Leave the blink check off.', 'bad'); return; }
+  setStatus('Blink test: look at the camera and blink slowly', 'warn');
+}
+function startBlinkTest() { cam.blinkTest = {start: Date.now()}; setTab('punch'); if (!cam.stream) startCamera(); toast('Look at the camera and blink slowly', 'info'); }
 function showConfirm(id, label) { const b = $('confirmBtn'); b.dataset.sid = id; b.innerHTML = icon('i-check') + '<span></span>'; b.lastChild.textContent = label; b.hidden = false; }
 
 /* ---------- punching ---------- */
@@ -944,10 +1041,11 @@ function showResult(name, info, kind, extra) {
   const photo = extra.avatar ? '<img src="' + esc(extra.avatar) + '" alt="">' : '<span class="ini">' + esc(initials(name)) + '</span>';
   const body = k === 'ok' ? '<div class="id-slot"><span class="badge">' + icon('i-' + info.slot) + esc(info.label) + '</span><b>' + esc(info.time) + '</b></div><div class="id-msg">' + CHEER[info.slot] + '</div>'
     : '<div class="id-msg">' + esc(info.err) + '</div>';
+  const body2 = extra.offline ? body.replace(/<div class="id-msg">[\s\S]*<\/div>$/, '<div class="id-msg">No internet right now. Saved on this tablet, it will be sent by itself.</div>') : body;
   const pct = extra.req ? Math.min(100, extra.totalMin / (extra.req * 60) * 100) : 0;
   const stats = extra.totalMin != null && name ? '<div class="id-stats"><div><span>Today</span><b>' + hm(extra.todayMin || 0) + '</b></div><div><span>OJT progress</span><b>' + Math.floor(extra.totalMin / 60) + 'h<small>of ' + extra.req + 'h · ' + Math.floor(pct) + '%</small></b><div class="id-bar"><i style="--p:' + pct.toFixed(1) + '%"></i></div></div></div>' : '';
   r.className = 'result';
-  r.innerHTML = '<div class="idcard ' + k + '"><div class="id-photo">' + photo + '<span class="tick"><svg viewBox="0 0 24 24">' + tick + '</svg></span></div><div class="id-main"><span class="id-tag">' + TAG[k] + '</span><div class="id-name">' + esc(name || '') + '</div>' + body + '</div>' + stats + '<div class="res-bar"><i style="--t:' + secs + 's"></i></div><span class="sr-only">Tap to continue</span></div>';
+  r.innerHTML = '<div class="idcard ' + k + '"><div class="id-photo">' + photo + '<span class="tick"><svg viewBox="0 0 24 24">' + tick + '</svg></span></div><div class="id-main"><span class="id-tag">' + (extra.offline ? 'Saved offline' : TAG[k]) + '</span><div class="id-name">' + esc(name || '') + '</div>' + body2 + '</div>' + stats + '<div class="res-bar"><i style="--t:' + secs + 's"></i></div><span class="sr-only">Tap to continue</span></div>';
   r.hidden = false; clearOverlay(); setStage(k === 'warn' ? 'warn' : 'match'); fx.result(k);
   clearTimeout(resultTimer); resultTimer = setTimeout(() => hideResult(), secs * 1000);
 }
@@ -1036,15 +1134,46 @@ function showDevBlock() {
   else if (was) { if (!cam.stream) { setCheck('camera', 'off', 'Off'); setText($('phText'), 'Tap the button to turn on the camera'); setStatus('Camera off'); } if (!isAdmin) loadKiosk(); }
 }
 const localExtra = s => { const tk = keyOf(nowPH()); return {avatar:s.avatar, todayMin:calc(s.days[tk] || {}, nowMin()).total, totalMin:totals(s).t, req:reqOf(s)}; };
+const QKEY = 'dartime-queue';
+const qGet = () => { try { const a = JSON.parse(localStorage.getItem(QKEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const qSet = a => { try { localStorage.setItem(QKEY, JSON.stringify(a)); } catch (e) {} renderQueue(); };
+function renderQueue() {
+  const n = qGet().length, c = $('qChip'); if (!c) return;
+  c.hidden = !n; if (n) c.lastChild.textContent = n + (n === 1 ? ' punch' : ' punches') + ' saved offline · sending when the internet is back';
+}
+function queuePunch(s, desc) {
+  const q = qGet();
+  if (q.some(x => x.sid === s.id && x.mode === mode && Date.now() - x.at < 12 * 3600e3)) { showResult(s.name, {err:SLOTS[mode][0] + ' is already saved on this tablet. It will be sent when the internet is back.'}, 'info'); return false; }
+  if (q.length >= 300) { showResult(s.name, {err:'No internet, and this tablet is full of saved punches. Ask the admin.'}, 'warn'); chime(false); return false; }
+  const n = nowPH(), hm = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+  q.push({qid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sid:s.id, name:s.name, mode, at:Date.now(), desc:Array.from(desc || [], x => +(+x).toFixed(4))}); qSet(q);
+  chime(true, mode); showResult(s.name, {slot:mode, label:SLOTS[mode][0], time:f12(hm)}, 'ok', {offline:true}); sayPunch(s.name, mode);
+  setStatus(s.name + ' · saved offline', 'ok'); return true;
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !REMOTE) return; let q = qGet(); if (!q.length) { renderQueue(); return; }
+  flushing = true; const bad = []; let sent = 0;
+  for (const it of q.slice()) {
+    const r = await api('punch', {json:{desc:it.desc, mode:it.mode, at:it.at, sentAt:Date.now(), qid:it.qid}});
+    if (r.status === 0 || r.status >= 500) break; /* still offline: keep the rest */
+    qSet(qGet().filter(x => x.qid !== it.qid));
+    if (r.j.ok) sent++; else bad.push(it.name + ' (' + SLOTS[it.mode][0] + '): ' + (r.j.err || 'not recorded'));
+  }
+  flushing = false; renderQueue();
+  if (sent) { toast(sent + (sent === 1 ? ' saved punch' : ' saved punches') + ' sent to the server', 'ok'); if (isAdmin) setTimeout(pullAdmin, 600); }
+  if (bad.length) toast('Not recorded: ' + bad.slice(0, 3).join('; ') + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : ''), 'bad');
+}
 async function punchFor(id, manual, desc) {
   const s = DB.students[id]; if (!s) return;
   if (REMOTE) {
+    if (qGet().length && !serverDown) await flushQueue();
     cam.pauseUntil = Date.now() + (+C().pause || 5) * 1000;
     const photo = C().photos ? snap() : ''; let r;
     setStatus('Saving…', 'ok');
     r = await api('punch', {json:{desc:Array.from(desc || cam.lastDesc || [], x => +x.toFixed(4)), mode, photo}});
     const j = r.j || {};
-    if (r.status === 0) { cam.pauseUntil = Date.now() + 1500; showResult(s.name, {err:'Cannot reach the server. Please try again in a moment.'}, 'warn'); chime(false); cam.cand = null; return; }
+    if (r.status === 0 || r.status >= 502) { queuePunch(s, desc || cam.lastDesc); cam.recent = {id, at:Date.now()}; setMode(''); return; }
     if (j.stats) { kStats = j.stats; kStatsAt = Date.now(); renderStats(); }
     if (isAdmin) setTimeout(pullAdmin, 900);
     if (j.ok) { chime(true, j.slot); showResult(j.name, {slot:j.slot, label:j.label, time:j.time}, 'ok', j); sayPunch(j.name, j.slot); setStatus(j.name + ' · ' + j.label + ' ' + j.time, 'ok'); }
@@ -1174,12 +1303,12 @@ const MAN_KEY = 'dartime-man-sid';
 let manType = '';
 const hmNow = () => { const n = nowPH(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
 function renderManual() {
-  const c = $('manualCard'); c.hidden = !isAdmin || !students().length; if (c.hidden) return;
+  const c = $('manualCard'); c.hidden = !canEdit() || !students().length; if (c.hidden) return;
   const sel = $('manSel'), today = keyOf(nowPH());
   if (!sel.dataset.init || !DB.students[sel.value]) { let v = ''; try { v = localStorage.getItem(MAN_KEY) || ''; } catch (e) {} if (DB.students[v]) { sel.value = v; sel.dataset.init = '1'; } else if (DB.students[sel.value]) sel.dataset.init = '1'; }
   if (!$('manDate').value || $('manDate').value > today) $('manDate').value = today;
   $('manDate').max = today;
-  if (!$('manTime').value) $('manTime').value = hmNow();
+  if (!$('manTime').value && !$('manTime').dataset.cleared && $('manDate').value === today) $('manTime').value = hmNow();
   const s = DB.students[sel.value], d = (s && s.days[$('manDate').value]) || {};
   if (!manType) manType = FIELDS.find(f => !d[f]) || 'out';
   document.querySelectorAll('#manType button').forEach(b => { const on = b.dataset.m === manType; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
@@ -1191,6 +1320,7 @@ function saveManual(force) {
   const s = DB.students[$('manSel').value], k = $('manDate').value, t = $('manTime').value, f = manType, today = keyOf(nowPH());
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !/^\d{2}:\d{2}$/.test(t) || !FIELDS.includes(f)) { toast('Pick a student, date, punch type and time', 'bad'); return; }
   if (k > today || (k === today && t > hmNow())) { toast('That time has not happened yet', 'bad'); return; }
+  if (apprOf(s, k.slice(0, 7))) { toast('That month is approved by the supervisor, so it cannot be changed.', 'bad'); return; }
   const d = s.days[k] || {}, i = FIELDS.indexOf(f), warn = [];
   if (d[f] && d[f] !== t) warn.push(SLOTS[f][0] + ' is already ' + f12(d[f]) + '. It will be replaced.');
   const before = FIELDS.slice(0, i).filter(x => d[x]).pop(), after = FIELDS.slice(i + 1).find(x => d[x]);
@@ -1244,6 +1374,63 @@ function printDtr() {
   const back = () => { document.title = old; window.removeEventListener('afterprint', back); };
   window.addEventListener('afterprint', back); setTimeout(() => window.print(), 80);
 }
+async function loadSnaps() {
+  const box = $('snapList'); if (!box) return;
+  if (!REMOTE || !canEdit()) { $('snapCard').hidden = true; return; }
+  $('snapCard').hidden = false;
+  const r = await api('admin/snaps'); const items = r.ok && Array.isArray(r.j.items) ? r.j.items : null;
+  if (!items) { box.innerHTML = '<p class="muted">Could not load the backups.</p>'; return; }
+  const kind = d => /-before-restore-/.test(d) ? 'Before a restore' : /-before-erase-/.test(d) ? 'Before erasing' : /-manual-/.test(d) ? 'Made by you' : 'Daily';
+  const when = d => { const k = d.slice(0, 10), m = d.match(/-(\d{2})(\d{2})$/); return fdate(new Date(k + 'T00:00:00')) + (m ? ', ' + f12(m[1] + ':' + m[2]) : ''); };
+  box.innerHTML = items.length ? items.map(x => '<div class="snaprow"><span class="who">' + icon('i-db') + '<span>' + esc(when(x.day)) + '<small>' + kind(x.day) + ' · ' + Math.max(1, Math.round(x.size / 1024)) + ' KB</small></span></span><span class="row tight"><button class="btn btn-quiet btn-sm" type="button" data-snap-dl="' + esc(x.day) + '">' + icon('i-download') + 'Download</button><button class="btn btn-quiet btn-sm" type="button" data-snap-rs="' + esc(x.day) + '">' + icon('i-reset') + 'Restore</button></span></div>').join('') : '<p class="muted">The first daily backup is made within 20 minutes.</p>';
+}
+async function snapAction(e) {
+  const dl = e.target.closest('[data-snap-dl]'), rs = e.target.closest('[data-snap-rs]');
+  if (dl) {
+    dl.disabled = true; const r = await api('admin/snap?day=' + encodeURIComponent(dl.dataset.snapDl)); dl.disabled = false;
+    if (!r.ok || !r.j.db) { toast(r.j.err || 'Could not download that backup', 'bad'); return; }
+    download('dartime-backup-' + dl.dataset.snapDl + '.json', 'application/json', JSON.stringify(r.j.db, null, 2)); toast('Backup downloaded. Keep it private: it has face data.');
+  }
+  if (rs) {
+    const day = rs.dataset.snapRs;
+    openModal('<h2>Restore this backup?</h2><p class="lead">Students, times and settings go back to how they were in the backup from <b>' + esc(day) + '</b>. Anything newer is replaced.</p><p class="muted">A backup of the current data is made first, so you can undo this.</p><div class="row"><button class="btn btn-danger" id="rsYes" type="button">' + icon('i-reset') + 'Restore</button><button class="btn btn-quiet" id="rsNo" type="button">Cancel</button></div>');
+    $('rsNo').onclick = closeModal;
+    $('rsYes').onclick = async () => {
+      $('rsYes').disabled = true; const r = await api('admin/snap/restore', {json:{day}});
+      closeModal(); if (!r.ok || !r.j.ok) { toast(r.j.err || 'Could not restore', 'bad'); return; }
+      await loadAdmin(); loadSnaps(); loadAllHistory(); toast('Backup restored', 'ok');
+    };
+  }
+}
+async function snapNow() {
+  const b = $('snapNow'); b.disabled = true; const r = await api('admin/snap/now', {json:{}}); b.disabled = false;
+  if (!r.ok || !r.j.ok) { toast(r.j.err || 'Could not make a backup', 'bad'); return; }
+  toast('Backup made', 'ok'); loadSnaps(); loadAllHistory();
+}
+async function loadSup() {
+  if (!REMOTE || !canEdit()) { $('supCard').hidden = true; return; }
+  $('supCard').hidden = false;
+  const r = await api('admin/supervisor'); if (!r.ok) return;
+  $('supState').innerHTML = r.j.set ? '<span class="st on">Set for ' + esc(r.j.name) + ' (' + esc(r.j.u) + ')</span>' : '<span class="st">No supervisor login yet</span>';
+  if (r.j.set) { if (!$('supN').value) $('supN').value = r.j.name; if (!$('supU').value) $('supU').value = r.j.u; }
+  $('supOff').hidden = !r.j.set; $('supP').placeholder = r.j.set ? 'Leave empty to keep the password' : '';
+}
+async function saveSup(off) {
+  const r = await api('admin/supervisor', {json: off ? {off:true} : {name:$('supN').value, u:$('supU').value, p:$('supP').value}});
+  if (!r.ok || !r.j.ok) { toast(r.j.err || 'Could not save', 'bad'); return; }
+  $('supP').value = ''; if (off) { $('supN').value = ''; $('supU').value = ''; }
+  toast(off ? 'Supervisor login removed' : 'Supervisor login saved. Give them the username and password.', 'ok'); loadSup(); loadAllHistory();
+}
+/* every student's DTR for the month, two copies each, one A4 page per student */
+function printAllDtr() {
+  const list = students(); if (!list.length) return;
+  setTab('dtr'); const all = $('dtrAll');
+  all.innerHTML = list.map(s => { const h = sheetHTML(s); return '<div class="dtr-pair">' + h + h + '</div>'; }).join('');
+  document.body.classList.add('print-all');
+  const old = document.title; document.title = 'DTR ' + monthLabel() + ' (all students)';
+  const back = () => { document.title = old; document.body.classList.remove('print-all'); all.innerHTML = ''; window.removeEventListener('afterprint', back); };
+  window.addEventListener('afterprint', back); setTimeout(() => window.print(), 120);
+}
 function restore(text) {
   let d = null; try { d = normalize(JSON.parse(text)); } catch (e) {}
   if (!d) { toast('That is not a valid backup', 'bad'); return; }
@@ -1295,6 +1482,7 @@ async function init() {
     if (img) { const key = img.dataset.ph, p = key.split('|'); openModal('<img class="big-ph" src="' + phCache[key] + '" alt="Punch photo"><h2 style="margin-top:14px;font-size:20px">' + esc(cur() ? cur().name : '') + '</h2><p class="lead">' + esc(SLOTS[p[2]][0]) + ' · ' + esc(p[1]) + ' · ' + f12(cur() && cur().days[p[1]] ? cur().days[p[1]][p[2]] : '') + '</p><div class="row"><button class="btn btn-primary" type="button" id="phClose">Close</button></div>', true); $('phClose').onclick = closeModal; return; }
     const op = e.target.closest('[data-open]'); if (op) { const tr = op.closest('tr'); tr.classList.add('open'); const i = tr.querySelector('input'); if (i) i.focus(); return; }
     const b = e.target.closest('[data-clear]'); if (!b || locked() || !cur()) return;
+    if (apprOf(cur(), b.dataset.clear.slice(0, 7))) { toast('This month is approved by the supervisor, so it cannot be changed.', 'bad'); return; }
     const s = cur(), k = b.dataset.clear, d = s.days[k]; if (!d) return;
     const list = FIELDS.filter(f => d[f]).map(f => SLOTS[f][0] + ' ' + f12(d[f])).join(', ') || 'remarks only';
     openModal('<h2>Clear this day?</h2><p class="lead"><b>' + esc(s.name) + '</b> · ' + fdate(new Date(k + 'T00:00:00')) + '</p><p class="muted">Removes: ' + esc(list) + '. To remove only one punch, clear just that time box.</p><div class="row"><button class="btn btn-danger" id="clrYes" type="button">' + icon('i-trash') + 'Clear day</button><button class="btn btn-quiet" id="clrNo" type="button">Cancel</button></div>');
@@ -1329,7 +1517,10 @@ async function init() {
   $('manNow').onclick = () => { $('manTime').value = hmNow(); renderManual(); };
   rovingRadio($('manType'), 'button', b => { manType = b.dataset.m; renderManual(); });
   $('learnBtn').onclick = learnFace;
-  $('board').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b || !isAdmin) return; const p = b.dataset.rm.split('|'); removePunch(p[0], p[1], p[2]); });
+  $('board').addEventListener('click', e => {
+    const fx2 = e.target.closest('[data-fix]'); if (fx2 && canEdit()) { const p = fx2.dataset.fix.split('|'); fixMissing(p[0], p[1]); return; }
+    const b = e.target.closest('[data-rm]'); if (!b || !canEdit()) return; const p = b.dataset.rm.split('|'); removePunch(p[0], p[1], p[2]);
+  });
 
   let newFiles = [], thumbUrls = [];
   const showThumbs = files => { thumbUrls.forEach(u => URL.revokeObjectURL(u)); thumbUrls = files.map(f => URL.createObjectURL(f)); $('newThumbs').innerHTML = thumbUrls.map((u, i) => '<img alt="Photo ' + (i + 1) + '" src="' + u + '" style="animation-delay:' + (i * 50) + 'ms">').join(''); };
@@ -1379,7 +1570,14 @@ async function init() {
     save(); renderSelects(); renderDerived();
   });
 
-  $('a-print').onclick = printDtr; $('a-xlsx').onclick = exportXlsx; $('a-csv').onclick = exportCsv;
+  window.addEventListener('online', () => { setTimeout(flushQueue, 1500); });
+  setInterval(() => { if (qGet().length && !flushing) flushQueue(); }, 30000);
+  $('qChip').onclick = () => flushQueue(); renderQueue();
+  $('blinkTest').onclick = startBlinkTest;
+  $('a-print').onclick = printDtr; $('a-printall').onclick = printAllDtr;
+  $('snapList').addEventListener('click', snapAction); $('snapNow').onclick = snapNow;
+  $('supSave').onclick = () => saveSup(false); $('supOff').onclick = () => saveSup(true);
+  $('allHistMore').onclick = () => loadAllHistory(true); $('a-xlsx').onclick = exportXlsx; $('a-csv').onclick = exportCsv;
   $('admSave').onclick = () => { const u = $('admU').value.trim(), p = $('admP').value; if (!u || p.length < 6) { toast('Enter a username and a password of at least 6 characters', 'warn'); return; } if (REMOTE) { api('admin/credentials', {json:{u, p}}).then(r => { toast(r.ok ? 'Admin login updated' : (r.j.err || 'Could not update'), r.ok ? '' : 'bad'); if (r.ok) { $('admU').value = ''; $('admP').value = ''; } }); return; }
     C().admin = adminHash(u, p); $('admU').value = ''; $('admP').value = ''; save(); toast('Admin login updated'); };
   $('bk-dl').onclick = () => { download('dartime-backup-' + keyOf(nowPH()) + '.json', 'application/json', JSON.stringify(DB, null, 2)); toast('Backup downloaded'); };
