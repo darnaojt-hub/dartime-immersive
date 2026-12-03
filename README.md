@@ -68,6 +68,16 @@ Admin → **Students**: type the details, tick the consent box and upload 3–5 
 - Face recognition can be fooled by a photo of a person. Turn on *Require a blink* in Settings to make that harder.
 - Backups: Settings → Backup downloads everything except punch photos.
 
+## Live view (/live)
+
+Open **https://your-app/live** (or Settings → Kiosk devices → *Open live view*) and sign in as admin or supervisor. It shows:
+
+- the office tablet's camera, live (a few frames a second), with the punch type the person chose;
+- every punch attempt the moment it happens, with the photo the tablet took: recorded, not recognized, already punched;
+- today's punches and the on duty / on lunch / done counters.
+
+The tablet sends pictures only while someone has /live open (otherwise it just checks in every 4 seconds), and it shows **Live view on** above the camera while it does, so students know. Nothing from the live picture is stored. Only registered kiosk devices can send a picture, and up to 10 people can watch at once.
+
 ## Kiosk lock and install as an app
 
 - **Install:** open the site on the office tablet in Chrome and use Install app / Add to Home Screen. It opens full screen like a normal app.
