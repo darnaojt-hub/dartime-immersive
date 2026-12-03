@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=4.7.0">
+<link rel="stylesheet" href="app.css?v=4.8.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -286,7 +286,7 @@
           <p class="note" id="newMsg" aria-live="polite"></p>
         </div>
         <div class="glass card">
-          <div class="card-h"><h2><svg class="i"><use href="#i-users"/></svg>Registered students</h2><span class="pill" id="stuCount"></span></div>
+          <div class="card-h"><h2><svg class="i"><use href="#i-users"/></svg>Registered students</h2><span class="pill" id="stuCount"></span><button class="btn btn-quiet btn-sm" id="faceCheck" type="button" title="Find and remove face samples that belong to someone else"><svg class="i"><use href="#i-shield"/></svg>Check faces</button></div>
           <table class="stu">
             <thead><tr><th scope="col"><span class="sr-only">Photo</span></th><th scope="col">Name</th><th scope="col">School</th><th scope="col">Course</th><th scope="col">Face</th><th scope="col">Req. hrs</th><th scope="col">End date</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody id="stuBody"></tbody>
@@ -452,6 +452,6 @@
 
 <div class="modal" id="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="app.js?v=4.7.0" defer></script>
+<script src="app.js?v=4.8.0" defer></script>
 </body>
 </html>

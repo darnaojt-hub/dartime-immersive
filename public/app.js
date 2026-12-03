@@ -481,6 +481,19 @@ function fixMissing(sid, k) {
   $('manTime').dataset.cleared = '1'; renderManual(); delete $('manTime').dataset.cleared; $('manualCard').scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'});
   setTimeout(() => { $('manTime').focus(); }, 350); toast('Type the Time out, then Save', 'info');
 }
+/* ---------- face check: remove face samples that belong to someone else ---------- */
+async function checkFaces() {
+  const b = $('faceCheck'); b.disabled = true;
+  if (syncT) { clearTimeout(syncT); await pushOps(); }
+  const r = await api('admin/faces/check', {json:{}}); b.disabled = false;
+  if (!r.ok || !r.j.ok) { toast(r.j.err || 'Could not check the faces', 'bad'); return; }
+  await loadAdmin();
+  const n = r.j.removed.reduce((t, x) => t + x.n, 0);
+  openModal('<h2>Face check</h2>' + (n ? '<p class="lead">Removed <b>' + n + '</b> face sample' + (n > 1 ? 's' : '') + ' that looked like another student:</p><ul class="warnlist">' + r.j.removed.map(x => '<li>' + esc(x.name) + ': ' + x.n + '</li>').join('') + '</ul>' : '<p class="lead">All registered faces look right. Nothing was removed.</p>') +
+    (r.j.alike.length ? '<p class="muted">These students look alike to the camera. If one is recognized as the other, register them again with the office camera:</p><ul class="warnlist">' + r.j.alike.map(x => '<li>' + esc(x.a) + ' and ' + esc(x.b) + '</li>').join('') + '</ul>' : '') +
+    '<p class="muted">A backup was made first (Settings → Daily backups).</p><div class="row"><button class="btn btn-primary" id="fkOk" type="button">OK</button></div>');
+  $('fkOk').onclick = closeModal;
+}
 /* ---------- requests from students (corrections and leave): the admin or the supervisor decides ---------- */
 const reqLine = q => q.kind === 'fix' ? esc(fdate(new Date(q.date + 'T00:00:00'))) + ' · ' + SLOTS[q.slot][0] + ' <b>' + f12(q.time) + '</b>'
   : esc(q.from === q.to ? fdate(new Date(q.from + 'T00:00:00')) : fdate(new Date(q.from + 'T00:00:00')) + ' to ' + fdate(new Date(q.to + 'T00:00:00'))) + ' · <b>' + (q.type === 'sick' ? 'Sick leave' : 'Leave') + '</b>';
@@ -944,7 +957,7 @@ async function warmEngine() {
     await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(c);
   } catch (e) {}
 }
-const detSize = () => isLite() ? 224 : 320;
+const detSize = () => 320;
 async function detectAll() {
   const v = cam.video; if (v.readyState < 2 || !v.videoWidth) return [];
   const opts = new faceapi.TinyFaceDetectorOptions({inputSize:detSize(), scoreThreshold:0.5});
@@ -952,21 +965,23 @@ async function detectAll() {
   return rs.map(r => ({box:r.detection.box, score:r.detection.score, desc:Array.from(r.descriptor), pts:r.landmarks.positions}));
 }
 const dist = (a, b) => { let s = 0; for (let i = 0; i < 128; i++) { const d = a[i] - b[i]; s += d*d; } return Math.sqrt(s); };
-function closestFace(desc) {
-  let best = null;
-  for (const s of students()) { for (const f of s.faces) { const d = dist(desc, f); if (!best || d < best.d) best = {id:s.id, d}; } }
-  return best;
+/* how close a face is to a student: the average of their 3 closest samples, so one stray or wrong sample cannot decide */
+function faceScore(desc, faces) {
+  const ds = []; for (const f of faces) ds.push(dist(desc, f));
+  ds.sort((x, y) => x - y); const k = Math.min(3, ds.length); let t = 0; for (let i = 0; i < k; i++) t += ds[i];
+  return k ? t / k : Infinity;
 }
+function rankFaces(desc, skip) {
+  const out = []; for (const s of students()) if (s.faces.length && s.id !== skip) out.push({id:s.id, d:faceScore(desc, s.faces)});
+  return out.sort((x, y) => x.d - y.d);
+}
+const MARGIN = 0.07;
+function closestFace(desc) { return rankFaces(desc)[0] || null; }
+/* a match needs to be close enough AND clearly closer than the next student: look-alikes are refused instead of mixed up */
 function matchFace(desc) {
-  let best = null, second = Infinity;
-  for (const s of students()) {
-    if (!s.faces.length) continue;
-    let m = Infinity; for (const f of s.faces) { const d = dist(desc, f); if (d < m) m = d; }
-    if (!best || m < best.d) { if (best) second = Math.min(second, best.d); best = {id:s.id, d:m}; } else second = Math.min(second, m);
-  }
-  if (!best || best.d >= C().thr) return null;
-  if (second - best.d < 0.04) return null;
-  return best;
+  const r = rankFaces(desc); if (!r.length || r[0].d >= (+C().thr || 0.55)) return null;
+  if (r[1] && r[1].d - r[0].d < MARGIN) return null;
+  return r[0];
 }
 const anyFaces = () => students().some(s => s.faces.length);
 function ear(p) {
@@ -1121,11 +1136,10 @@ function learnFace() {
   const opts = students().map(s => '<option value="' + s.id + '"' + (s.id === L.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
   openModal('<h2>Add this face?</h2><p class="lead">The camera is not sure who this is. Pick the right student and this camera\'s view of their face is added, so they are recognized from now on.</p><div class="field"><label for="lfSel">Student</label><select id="lfSel">' + opts + '</select></div><div class="row"><button class="btn btn-primary" id="lfYes" type="button">' + icon('i-check') + 'Add face</button><button class="btn btn-quiet" id="lfNo" type="button">Cancel</button></div>');
   $('lfNo').onclick = closeModal;
-  $('lfYes').onclick = () => {
+  $('lfYes').onclick = async () => {
     const s = DB.students[$('lfSel').value]; if (!s) return;
-    s.faces = (s.faces || []).concat(L.descs.map(d => d.map(x => Math.round(x * 1e5) / 1e5)));
-    if (s.faces.length > 12) s.faces.splice(5, s.faces.length - 12);
-    save(); closeModal(); cam.learn = null; $('learnBtn').hidden = true; cam.cand = null;
+    closeModal(); cam.learn = null; $('learnBtn').hidden = true; cam.cand = null;
+    if (!await saveFaces(s.id, L.descs, '')) return;
     toast('Face added for ' + s.name + '. Look at the camera again.', 'ok'); setStatus('Face added. Look at the camera again.', 'ok');
   };
 }
@@ -1364,27 +1378,45 @@ function enrollStep(f) {
   e.last = now; e.samples.push(f.desc.map(x => +x.toFixed(4))); if (!e.avatar) e.avatar = avatarFrom(cam.video, f.box); renderEnrollBar(); beep(700);
   if (e.samples.length >= ENROLL_N) finishEnroll();
 }
-function dupCheck(sid, samples) {
-  for (const o of students()) {
-    if (o.id === sid || !o.faces.length) continue;
-    let m = Infinity; for (const smp of samples) for (const fc of o.faces) m = Math.min(m, dist(smp, fc));
-    if (m < C().thr) return o.name;
+/* before saving: drop photos that do not match the others, and see if they look like someone already registered */
+const DUP = 0.4;
+function faceCheck(sid, samples) {
+  let keep = samples.slice();
+  if (samples.length >= 3) {
+    keep = samples.filter((x, i) => { const ds = samples.filter((_, j) => j !== i).map(y => dist(x, y)).sort((p, q) => p - q); const k = Math.min(2, ds.length); return ds.slice(0, k).reduce((t, v) => t + v, 0) / k < 0.55; });
+    if (!keep.length) keep = samples.slice();
   }
-  return null;
+  const med = list => { const a2 = list.slice().sort((p, q) => p - q); return a2[Math.floor(a2.length / 2)]; };
+  let other = null;
+  for (const o of students()) { if (o.id === sid || !o.faces.length) continue; const m = med(keep.map(x => faceScore(x, o.faces))); if (m < DUP && (!other || m < other.d)) other = {name:o.name, d:m}; }
+  const s = DB.students[sid]; const mismatch = !!(s && s.faces.length >= 2 && med(keep.map(x => faceScore(x, s.faces))) > 0.6);
+  return {keep, dropped:samples.length - keep.length, other, mismatch};
 }
 function saveFaces(id, samples, avatar) {
-  const s = DB.students[id]; if (!s) return false;
-  const other = dupCheck(id, samples);
-  if (other) { toast('This face is already registered as ' + other, 'bad'); return false; }
-  s.faces = s.faces.concat(samples).slice(-12); s.consent = true; if (avatar && !s.avatar) s.avatar = avatar;
-  if (DB.sample) { delete DB.students.sample; DB.sample = false; }
-  selId = s.id; save(); renderAll(); return true;
+  return new Promise(done => {
+    const s = DB.students[id]; if (!s || !samples.length) return done(false);
+    const chk = faceCheck(id, samples);
+    const commit = replace => {
+      if (replace) s.faces = [];
+      s.faces = s.faces.concat(chk.keep.map(d => Array.from(d, x => Math.round(x * 1e4) / 1e4))).slice(-12); s.consent = true; if (avatar && !s.avatar) s.avatar = avatar;
+      if (DB.sample) { delete DB.students.sample; DB.sample = false; }
+      selId = s.id; save(); renderAll();
+      if (chk.dropped) toast(chk.dropped + (chk.dropped === 1 ? ' photo was' : ' photos were') + ' skipped: not the same face as the others', 'info');
+      done(true);
+    };
+    if (!chk.other && !chk.mismatch) return commit(false);
+    openModal('<h2>Is this really ' + esc(s.name) + '?</h2><p class="lead">' + (chk.other ? 'This face looks a lot like <b>' + esc(chk.other.name) + '</b>, who is already registered.' : 'This face does not look like the face already registered for <b>' + esc(s.name) + '</b>.') + '</p><p class="muted">Check that you picked the right student and the right photos. Saving the wrong face makes the camera mix people up.</p>' +
+      '<div class="row"><button class="btn btn-primary" id="fcYes" type="button">' + icon('i-check') + 'Yes, it is ' + esc(s.name.split(' ')[0]) + '</button>' + (chk.mismatch ? '<button class="btn btn-quiet" id="fcRep" type="button">' + icon('i-reset') + 'Replace the old face</button>' : '') + '<button class="btn btn-quiet" id="fcNo" type="button">Cancel</button></div>');
+    $('fcNo').onclick = () => { closeModal(); done(false); };
+    $('fcYes').onclick = () => { closeModal(); commit(false); };
+    if ($('fcRep')) $('fcRep').onclick = () => { closeModal(); commit(true); };
+  });
 }
-function finishEnroll() {
+async function finishEnroll() {
   const e = cam.enroll, s = DB.students[e.id]; cam.enroll = null; cam.pauseUntil = Date.now() + 3000;
   if (!s) { renderEnrollBar(); return; }
-  const ok = saveFaces(s.id, e.samples, e.avatar); renderEnrollBar();
-  if (!ok) { setStatus('This face is already registered under another name', 'bad'); if (REMOTE && DEVLOCK && !DEVOK) setTimeout(showDevBlock, 2500); return; }
+  renderEnrollBar(); const ok = await saveFaces(s.id, e.samples, e.avatar);
+  if (!ok) { setStatus('Face not saved', 'warn'); if (REMOTE && DEVLOCK && !DEVOK) setTimeout(showDevBlock, 2500); return; }
   chime(true, 'in'); setStatus(s.name + ' registered', 'ok'); toast(s.name + ' registered. They can punch now.'); setTab('students');
 }
 async function shrinkImg(file, url) {
@@ -1431,7 +1463,7 @@ async function uploadFaces(id, files, msgEl) {
   try { r = await facesFromFiles(Array.from(files), (i, n) => say('Reading photo ' + i + ' of ' + n + '…')); }
   catch (e) { say('Face recognition could not load. Check the internet connection.'); return false; }
   if (!r.faces.length) { say('No usable face found. ' + r.errs.join('; ')); return false; }
-  if (!saveFaces(id, r.faces, r.avatar)) { say('This face is already registered under another name.'); return false; }
+  if (!await saveFaces(id, r.faces, r.avatar)) { say('Face not saved.'); return false; }
   say(r.faces.length + ' face sample' + (r.faces.length > 1 ? 's' : '') + ' saved for ' + s.name + (r.errs.length ? '. Skipped: ' + r.errs.join('; ') : '') + (r.faces.length < 3 ? '. Adding a few more photos makes recognition more reliable.' : '.'));
   return true;
 }
@@ -1764,7 +1796,7 @@ async function init() {
   window.addEventListener('online', () => { setTimeout(flushQueue, 1500); });
   setInterval(() => { if (qGet().length && !flushing) flushQueue(); }, 30000);
   $('qChip').onclick = () => flushQueue(); renderQueue();
-  $('blinkTest').onclick = startBlinkTest;
+  $('blinkTest').onclick = startBlinkTest; $('faceCheck').onclick = checkFaces;
   $('a-print').onclick = printDtr; $('a-printall').onclick = printAllDtr;
   $('snapList').addEventListener('click', snapAction); $('snapNow').onclick = snapNow;
   $('supSave').onclick = () => saveSup(false); $('supOff').onclick = () => saveSup(true);

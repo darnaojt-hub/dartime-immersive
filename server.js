@@ -213,16 +213,43 @@ const stamp = () => nowParts().hm.replace(':', '');
 /* ---------- face matching (same rule the page uses) ---------- */
 const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); };
 const isDesc = d => Array.isArray(d) && d.length === 128 && d.every(x => typeof x === 'number' && isFinite(x) && Math.abs(x) < 10);
+/* same rule as the kiosk: the average of a student's 3 closest samples, and a clear winner over the next student */
+function faceScore(desc, faces) {
+  const ds = []; for (const f of faces) if (isDesc(f)) ds.push(dist(desc, f));
+  ds.sort((x, y) => x - y); const k = Math.min(3, ds.length); let t = 0; for (let i = 0; i < k; i++) t += ds[i];
+  return k ? t / k : Infinity;
+}
+const MARGIN = 0.07;
 function match(desc, db) {
-  let best = null, second = Infinity;
-  for (const id in db.students) {
-    const s = db.students[id]; if (!Array.isArray(s.faces) || !s.faces.length) continue;
-    let m = Infinity; for (const f of s.faces) if (isDesc(f)) m = Math.min(m, dist(desc, f));
-    if (!best || m < best.d) { if (best) second = Math.min(second, best.d); best = { id, d: m }; } else second = Math.min(second, m);
+  const r = [];
+  for (const id in db.students) { const s = db.students[id]; if (Array.isArray(s.faces) && s.faces.length) r.push({ id, d: faceScore(desc, s.faces) }); }
+  r.sort((x, y) => x.d - y.d);
+  if (!r.length || !isFinite(r[0].d) || r[0].d >= (+db.cfg.thr || 0.55)) return null;
+  const second = r[1] ? r[1].d : Infinity;
+  if (second - r[0].d < MARGIN) return null;
+  return { id: r[0].id, d: r[0].d, second };
+}
+/* remove samples that sit closer to another student than to the rest of their own (a wrong photo or a wrong "Add this face") */
+function cleanFaces(db) {
+  const ids = Object.keys(db.students).filter(id => Array.isArray(db.students[id].faces) && db.students[id].faces.length);
+  const removed = [], alike = [];
+  for (const id of ids) {
+    const F = db.students[id].faces; if (F.length < 2) continue;
+    const bad = new Set();
+    F.forEach((f, i) => {
+      const own = faceScore(f, F.filter((_, j) => j !== i));
+      let near = Infinity; for (const o of ids) if (o !== id) near = Math.min(near, faceScore(f, db.students[o].faces));
+      if (near + 0.05 < own) bad.add(i);
+      else if (F.length >= 3 && own > 0.62) bad.add(i);
+    });
+    if (bad.size && F.length - bad.size >= 1) { db.students[id].faces = F.filter((_, i) => !bad.has(i)); removed.push({ id, name: db.students[id].name, n: bad.size }); }
   }
-  if (!best || !isFinite(best.d) || best.d >= (+db.cfg.thr || 0.55)) return null;
-  if (second - best.d < 0.04) return null;
-  return best;
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const A = db.students[ids[i]].faces, B = db.students[ids[j]].faces; let m = 0;
+    for (const f of A) m += faceScore(f, B); m /= A.length || 1;
+    if (m < 0.45) alike.push({ a: db.students[ids[i]].name, b: db.students[ids[j]].name });
+  }
+  return { removed, alike };
 }
 /* The person chooses the punch type (Time in, Lunch out, Lunch in, Time out); there is no automatic choice. */
 function pickSlot(d, mode, hm, cfg) {
@@ -333,7 +360,7 @@ async function api(req, res, u) {
     const pk = pickSlot(d, b.mode, hm, db.cfg); if (!pk.slot) return send(res, 200, Object.assign({ ok: false, soft: !!pk.soft, name: s.name, err: pk.err, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
     d[pk.slot] = hm; d.ts = late ? Math.max(+d.ts || 0, when) : Date.now(); if (d.note === undefined) d.note = ''; if (isObj(d.man)) { delete d.man[pk.slot]; if (!Object.keys(d.man).length) delete d.man; } s.days[date] = d; STATE.rev++;
     // learn: keep a few samples from the punching camera itself, so recognition gets surer every day
-    if (m.d > 0.3) { if (s.faces.length >= 12) s.faces.splice(Math.min(5, s.faces.length - 1), 1); s.faces.push(b.desc.map(x => Math.round(x * 1e5) / 1e5)); }
+    if (m.d > 0.25 && m.d < 0.42 && m.second - m.d >= 0.12) { if (s.faces.length >= 12) s.faces.splice(Math.min(5, s.faces.length - 1), 1); s.faces.push(b.desc.map(x => Math.round(x * 1e5) / 1e5)); }
     if (late && b.qid) { STATE.qids.push(String(b.qid)); if (STATE.qids.length > 500) STATE.qids.splice(0, STATE.qids.length - 500); }
     if (!late && b.photo && typeof b.photo === 'string' && b.photo.startsWith('data:image/') && b.photo.length < 400000 && db.cfg.photos) await store.putPhoto(m.id + '|' + date + '|' + pk.slot, b.photo).catch(e => console.error('Could not save the punch photo:', e.message));
     await persist();
@@ -509,6 +536,12 @@ async function api(req, res, u) {
     await persist(); audit(who, '', '', 'supervisor', 'Supervisor account set for ' + name);
     return send(res, 200, { ok: true, set: true, u: un, name });
   }
+  if (r === 'admin/faces/check' && req.method === 'POST') {
+    await snapshot(nowParts().date + '-before-face-check-' + stamp()).catch(e => console.error('Could not back up before the face check:', e.message));
+    const res2 = cleanFaces(STATE.db);
+    if (res2.removed.length) { STATE.rev++; await persist(); for (const x of res2.removed) audit(who, x.id, '', 'faces', 'Face check removed ' + x.n + ' face sample' + (x.n > 1 ? 's' : '') + ' that looked like another student'); }
+    return send(res, 200, { ok: true, removed: res2.removed, alike: res2.alike });
+  }
   if (r === 'admin/snaps' && req.method === 'GET') return send(res, 200, { items: await store.snaps() });
   if (r === 'admin/snap' && req.method === 'GET') {
     const day = String(u.query.day || ''); if (!SNAP_KEY.test(day)) return send(res, 400, { ok: false, err: 'Bad backup name' });
@@ -566,6 +599,15 @@ async function main() {
   const now = Date.now(); STATE.sess = isObj(STATE.sess) ? STATE.sess : {};
   for (const h in STATE.sess) { const v = STATE.sess[h], at = sAt(v), role = isObj(v) && v.role === 'sup' ? 'sup' : 'admin'; if (now - at < MAX_AGE) sessions.set(h, { seen: now, created: at, role }); else delete STATE.sess[h]; }
   await snapTick(); setInterval(snapTick, 20 * 60 * 1000).unref();
+  // v4.8: older versions could store another person's face under a student (loose duplicate check, "Add this face", learning); clean once
+  if (STATE.faceV !== 2) {
+    try {
+      await snapshot(nowParts().date + '-before-face-check-' + stamp());
+      const fc = cleanFaces(STATE.db); STATE.faceV = 2; if (fc.removed.length) STATE.rev++; await persist();
+      for (const x of fc.removed) audit('System', x.id, '', 'faces', 'Face check removed ' + x.n + ' face sample' + (x.n > 1 ? 's' : '') + ' that looked like another student');
+      if (fc.removed.length) console.log('Face check: removed', fc.removed.map(x => x.name + ' ' + x.n).join(', '));
+    } catch (e) { console.error('Face check failed:', e.message); }
+  }
   const srv = http.createServer((req, res) => {
     let u; try { const x = new URL(req.url, 'http://localhost'); u = { pathname: x.pathname, query: Object.fromEntries(x.searchParams) }; } catch (e) { res.writeHead(400); return res.end(); }
     if (u.pathname.startsWith('/api/')) api(req, res, u).catch(e => {
