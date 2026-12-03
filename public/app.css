@@ -287,9 +287,29 @@ body:not(.is-admin) .lockquick{display:none}
 @media (prefers-reduced-motion:reduce){.modebox.nudge .mode:not([aria-checked="true"]){animation:none;border-color:var(--gold)}}
 .lite .modebox.nudge .mode:not([aria-checked="true"]){animation:none;border-color:var(--gold)}
 
+/* admin: manual time entry */
+#manualCard .man-lead{margin:-4px 0 14px}
+#manualCard .field{margin-bottom:14px}
+.man-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;margin-top:8px}
+.man-seg button{min-height:44px;padding:0 8px}
+.man-time{display:flex;align-items:flex-end;gap:10px}
+.man-time .field{flex:1;margin-bottom:0!important}
+.man-time .btn{min-height:46px}
+.man-cur{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0;font-size:13px;color:var(--text-2)}
+.man-cur .mc-h{font-weight:700;color:var(--text);margin-right:2px}
+.man-cur .mc{padding:4px 10px;border-radius:var(--r-full);background:var(--surface);border:1px solid var(--border)}
+.man-cur .mc b{color:var(--text);font-variant-numeric:tabular-nums}
+.man-cur .mc.on{border-color:var(--accent);color:var(--neon-2)}
+.warnlist{margin:0 0 16px;padding-left:20px;color:var(--warn,#ffb340);line-height:1.6}
+td.tm.man{position:relative}
+td.tm.man::after{content:"✎";position:absolute;top:2px;right:4px;font-size:11px;color:var(--gold);pointer-events:none}
+.pchip .mk{font-style:normal;color:var(--gold)}
+@media (max-width:640px){.man-seg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 /* admin: today's punches, each one removable */
 .blist .pchips{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:-2px}
 .pchip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 6px 4px 11px;border-radius:var(--r-full);border:1px solid var(--border-2);background:var(--surface);color:var(--text-2);font:500 13px var(--font-text);transition:border-color var(--d-2),background var(--d-2),color var(--d-2)}
+.pchip span{white-space:nowrap}
 .pchip b{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
 .pchip .i{width:16px;height:16px;padding:3px;box-sizing:content-box;border-radius:50%;color:var(--text-3)}
 @media (hover:hover){.pchip:hover{border-color:color-mix(in srgb,var(--bad) 55%,transparent);background:var(--bad-soft);color:var(--bad)}.pchip:hover .i{color:var(--bad)}}

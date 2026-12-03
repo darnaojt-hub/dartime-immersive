@@ -1,8 +1,8 @@
 /* DARTime service worker.
    The page itself is network first, so a redeploy always shows the newest version (cached copy only when offline).
    Versioned files (app.css?v=, app.js?v=), images and fonts are served from cache first, so the kiosk opens instantly. */
-const C = 'dartime-v10';
-const CORE = ['./', 'app.css?v=4.4.0', 'app.js?v=4.4.0', 'assets/mark.svg', 'assets/dar-seal-128.png', 'manifest.webmanifest'];
+const C = 'dartime-v11';
+const CORE = ['./', 'app.css?v=4.5.0', 'app.js?v=4.5.0', 'assets/mark.svg', 'assets/dar-seal-128.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const put = (r, res) => { if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); } return res; };

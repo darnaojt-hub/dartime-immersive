@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="app.css?v=4.4.0">
+<link rel="stylesheet" href="app.css?v=4.5.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -190,9 +190,23 @@
           <div id="board"></div>
         </div>
         <div class="glass card adminonly" id="manualCard" hidden>
-          <div class="card-h"><h2>Manual punch</h2><span class="pill">No face check</span></div>
-          <div class="field"><label for="manSel">Student</label><select id="manSel"></select></div>
-          <div class="row"><button class="btn btn-primary" id="manBtn" type="button"><svg class="i"><use href="#i-hand"/></svg>Punch now</button></div>
+          <div class="card-h"><h2>Manual time entry</h2><span class="pill">Admin only</span></div>
+          <p class="muted man-lead">Type a time for anyone, you included. No face check. Typed times get a small ✎ in the log.</p>
+          <div class="form two">
+            <div class="field"><label for="manSel">Student</label><select id="manSel"></select></div>
+            <div class="field"><label for="manDate">Date</label><input type="date" id="manDate"></div>
+          </div>
+          <div class="field"><span class="lbl" id="manTypeL">Punch type</span>
+            <div class="seg man-seg" role="radiogroup" aria-labelledby="manTypeL" id="manType">
+              <button type="button" role="radio" data-m="in" aria-checked="false">Time in</button><button type="button" role="radio" data-m="lo" aria-checked="false">Lunch out</button><button type="button" role="radio" data-m="li" aria-checked="false">Lunch in</button><button type="button" role="radio" data-m="out" aria-checked="false">Time out</button>
+            </div>
+          </div>
+          <div class="man-time">
+            <div class="field"><label for="manTime">Time</label><input type="time" id="manTime"></div>
+            <button class="btn btn-quiet" id="manNow" type="button"><svg class="i"><use href="#i-clock"/></svg>Now</button>
+          </div>
+          <p class="man-cur" id="manCur" aria-live="polite"></p>
+          <div class="row"><button class="btn btn-primary" id="manBtn" type="button"><svg class="i"><use href="#i-check"/></svg><span>Save</span></button></div>
         </div>
       </div>
     </section>
@@ -294,7 +308,6 @@
             <label class="switch"><input type="checkbox" id="c-auto"><span class="sw" aria-hidden="true"></span><span>Punch automatically when a face is recognized</span></label>
             <label class="switch"><input type="checkbox" id="c-blink"><span class="sw" aria-hidden="true"></span><span>Require one blink first <small>Stops a held-up photo. Test it with your camera.</small></span></label>
             <label class="switch"><input type="checkbox" id="c-photos"><span class="sw" aria-hidden="true"></span><span>Save a small photo with every punch</span></label>
-            <label class="switch"><input type="checkbox" id="c-manual"><span class="sw" aria-hidden="true"></span><span>Always show the manual punch box <small>No face check</small></span></label>
           </div>
           <div class="field"><label for="c-thr">Match strictness <output id="thrVal" class="pill"></output></label><input id="c-thr" type="range" min="0.35" max="0.65" step="0.01"><div class="range-ends"><span>Stricter</span><span>Looser</span></div><small>If the right person is not recognized, move it right a little. If the wrong person is matched, move it left.</small></div>
           <div class="form two">
@@ -361,6 +374,6 @@
 
 <div class="modal" id="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="app.js?v=4.4.0" defer></script>
+<script src="app.js?v=4.5.0" defer></script>
 </body>
 </html>

@@ -217,7 +217,7 @@ async function api(req, res, u) {
     if (!isObj(s.days)) s.days = {}; const d = isObj(s.days[date]) ? s.days[date] : {}, gap = (+db.cfg.gap || 0) * 1000;
     if (d.ts && Date.now() - d.ts < gap) { const last = FIELDS.slice().reverse().map(f => d[f]).find(Boolean); return send(res, 200, Object.assign({ ok: false, soft: true, name: s.name, err: 'Already punched at ' + (last ? f12(last) : '') + '. Wait a moment.', avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg))); }
     const pk = pickSlot(d, b.mode, hm, db.cfg); if (!pk.slot) return send(res, 200, Object.assign({ ok: false, soft: !!pk.soft, name: s.name, err: pk.err, avatar: s.avatar || '', stats: kioskStats() }, hoursOf(s, db.cfg)));
-    d[pk.slot] = hm; d.ts = Date.now(); if (d.note === undefined) d.note = ''; s.days[date] = d; STATE.rev++;
+    d[pk.slot] = hm; d.ts = Date.now(); if (d.note === undefined) d.note = ''; if (isObj(d.man)) { delete d.man[pk.slot]; if (!Object.keys(d.man).length) delete d.man; } s.days[date] = d; STATE.rev++;
     // learn: keep a few samples from the punching camera itself, so recognition gets surer every day
     if (m.d > 0.3) { if (s.faces.length >= 12) s.faces.splice(Math.min(5, s.faces.length - 1), 1); s.faces.push(b.desc.map(x => Math.round(x * 1e5) / 1e5)); }
     if (b.photo && typeof b.photo === 'string' && b.photo.startsWith('data:image/') && b.photo.length < 400000 && db.cfg.photos) await store.putPhoto(m.id + '|' + date + '|' + pk.slot, b.photo).catch(e => console.error('Could not save the punch photo:', e.message));

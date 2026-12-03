@@ -88,8 +88,11 @@ function flat(o, p, out) {
 function diffOps(a, b) {
   const A = new Map(), B = new Map(), ops = [];
   flat({cfg:a.cfg, students:a.students}, [], A); flat({cfg:b.cfg, students:b.students}, [], B);
+  /* an empty object that gained children (a student's first day) is not a deletion: keep every parent path of B */
+  const parents = new Set();
+  for (const k of B.keys()) { const p = JSON.parse(k); for (let i = 1; i < p.length; i++) parents.add(JSON.stringify(p.slice(0, i))); }
+  for (const k of A.keys()) if (!B.has(k) && !parents.has(k)) ops.push({p:JSON.parse(k), d:1});
   for (const [k, v] of B) if (A.get(k) !== v) ops.push({p:JSON.parse(k), v:JSON.parse(v)});
-  for (const k of A.keys()) if (!B.has(k)) ops.push({p:JSON.parse(k), d:1});
   const gone = Object.keys(a.students || {}).filter(id => !(b.students || {})[id]);
   if (!gone.length) return ops;
   const g = new Set(gone);
@@ -449,7 +452,7 @@ function renderBoard() {
   fx.tiles(to);
   $('board').innerHTML = '<ul class="blist">' + list.map(s => {
     const d = s.days[tk] || {}, st = dayStatus(d), last = [...FIELDS].reverse().find(f => d[f]);
-    const chips = FIELDS.filter(f => d[f]).map(f => '<button class="pchip" type="button" data-rm="' + s.id + '|' + tk + '|' + f + '" title="Remove this punch" aria-label="Remove ' + SLOTS[f][0] + ' at ' + f12(d[f]) + ' for ' + esc(s.name) + '"><span>' + SLOTS[f][0] + ' <b>' + f12(d[f]) + '</b></span>' + icon('i-x') + '</button>').join('');
+    const chips = FIELDS.filter(f => d[f]).map(f => '<button class="pchip" type="button" data-rm="' + s.id + '|' + tk + '|' + f + '" title="Remove this punch" aria-label="Remove ' + SLOTS[f][0] + ' at ' + f12(d[f]) + ' for ' + esc(s.name) + '"><span>' + SLOTS[f][0] + ' <b>' + f12(d[f]) + '</b>' + (d.man && d.man[f] ? ' <i class="mk" title="Typed by the admin">✎</i>' : '') + '</span>' + icon('i-x') + '</button>').join('');
     return '<li>' + avatarHTML(s, 'avs') + '<span class="nm">' + esc(s.name) + '<small>' + (last ? SLOTS[last][0] + ' · ' + f12(d[last]) : 'No punch yet') + '</small></span><span class="st ' + st[1] + '">' + st[0] + '</span><span class="hrs">' + (d.in ? fdur(calc(d, nowMin()).total) : '–') + '</span>' + (chips ? '<div class="pchips">' + chips + '</div>' : '') + '</li>';
   }).join('') + '</ul>';
 }
@@ -460,7 +463,7 @@ function removePunch(sid, k, f, after) {
   openModal('<h2>Remove this punch?</h2><p class="lead"><b>' + esc(s.name) + '</b> · ' + SLOTS[f][0] + ' at ' + f12(d[f]) + ' ' + when + '.</p><p class="muted">Use this when someone punched the wrong type or by mistake. They can punch again right away.</p><div class="row"><button class="btn btn-danger" id="rmYes" type="button">' + icon('i-trash') + 'Remove punch</button><button class="btn btn-quiet" id="rmNo" type="button">Cancel</button></div>');
   $('rmNo').onclick = closeModal;
   $('rmYes').onclick = () => {
-    const x = s.days[k]; if (x) { x[f] = ''; delete x.ts; if (!FIELDS.some(y => x[y]) && !x.note) delete s.days[k]; }
+    const x = s.days[k]; if (x) { x[f] = ''; delete x.ts; if (x.man) { delete x.man[f]; if (!Object.keys(x.man).length) delete x.man; } if (!FIELDS.some(y => x[y]) && !x.note) delete s.days[k]; }
     save(); closeModal(); renderBoard(); renderDerived(); toast(SLOTS[f][0] + ' removed for ' + s.name, 'ok'); if (after) after();
   };
 }
@@ -469,7 +472,7 @@ function renderSelects() {
   if (!DB.students[selId]) selId = list.length ? list[0].id : null;
   const opts = list.length ? list.map(s => '<option value="' + s.id + '"' + (s.id === selId ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') : '<option value="">No students yet</option>';
   document.querySelectorAll('.stuSel').forEach(e => { e.innerHTML = opts; });
-  $('manSel').innerHTML = list.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+  const mv = $('manSel').value; $('manSel').innerHTML = list.map(s => '<option value="' + s.id + '"' + (s.id === mv ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
 }
 let ringMem = {sid:null, off:null};
 function progressHTML(s) {
@@ -511,7 +514,7 @@ function renderLog() {
   for (let n = 1; n <= dim; n++) {
     const dt = new Date(view.y, view.m, n), k = dkey(view.y, view.m, n), d = s.days[k] || {}, work = isWork(dt), has = FIELDS.some(f => d[f]) || d.note;
     html += '<tr class="' + (work ? '' : 'off') + (has ? '' : ' nodata') + (k === tk ? ' today' : '') + '"><th scope="row"><span>' + n + '<small>' + DOWS[dt.getDay()] + (k === tk ? ' · Today' : '') + '</small></span><button class="link addt" type="button" data-open="1">Add times</button></th>' +
-      FIELDS.map(f => '<td class="tm" data-l="' + SLOTS[f][0] + '"><input type="time" data-k="' + k + '" data-f="' + f + '" value="' + esc(d[f] || '') + '" aria-label="' + SLOTS[f][0] + ', day ' + n + '"></td>').join('') +
+      FIELDS.map(f => '<td class="tm' + (d.man && d.man[f] && d[f] ? ' man' : '') + '" data-l="' + SLOTS[f][0] + '"' + (d.man && d.man[f] && d[f] ? ' title="Typed by the admin"' : '') + '><input type="time" data-k="' + k + '" data-f="' + f + '" value="' + esc(d[f] || '') + '" aria-label="' + SLOTS[f][0] + ', day ' + n + '"></td>').join('') +
       '<td class="hrs" data-l="Hours" id="h-' + k + '"></td><td class="ph-cell" data-l="Photos" id="ph-' + k + '"></td>' +
       '<td class="nt" data-l="Remarks"><input type="text" list="noteOpts" data-k="' + k + '" data-f="note" value="' + esc(d.note || '') + '" aria-label="Remarks, day ' + n + '" placeholder="' + (work ? '' : DOWN[dt.getDay()]) + '"></td>' +
       '<td class="clr"><button class="x" type="button" data-clear="' + k + '" aria-label="Clear day ' + n + '" title="Clear this day">' + icon('i-x') + '</button></td></tr>';
@@ -537,6 +540,7 @@ function onLogChange(ev) {
   const t = ev.target, k = t.dataset && t.dataset.k, f = t.dataset && t.dataset.f, s = cur(); if (!k || !f || !s || locked()) return;
   const d = s.days[k] || (s.days[k] = {in:'', lo:'', li:'', out:'', note:''});
   d[f] = t.value.trim();
+  if (FIELDS.includes(f)) { if (d[f]) d.man = Object.assign({}, d.man || {}, {[f]:1}); else if (d.man) { delete d.man[f]; if (!Object.keys(d.man).length) delete d.man; } }
   if (!FIELDS.some(x => d[x]) && !d.note) delete s.days[k];
   save(); updateRow(k); renderBoard(); renderMonthTotals(); renderProg();
 }
@@ -593,7 +597,7 @@ function renderStudents() {
 }
 function renderSettings() {
   const P = C();
-  [['c-auto','auto'],['c-blink','blink'],['c-photos','photos'],['c-manual','manual']].forEach(([id, k]) => { $(id).checked = !!P[k]; });
+  [['c-auto','auto'],['c-blink','blink'],['c-photos','photos']].forEach(([id, k]) => { $(id).checked = !!P[k]; });
   [['c-thr','thr'],['c-gap','gap'],['c-pause','pause'],['c-req','required'],['c-daily','daily'],['c-floor','floor'],['c-cap','cap'],['c-lunch','lunch'],['c-oh','oh'],['c-supName','supName'],['c-supTitle','supTitle']].forEach(([id, k]) => { if (document.activeElement !== $(id)) $(id).value = P[k]; });
   $('thrVal').textContent = (+P.thr).toFixed(2);
   $('c-days').innerHTML = [1,2,3,4,5,6,0].map(i => '<label><input type="checkbox" data-wd="' + i + '"' + (P.workDays.includes(i) ? ' checked' : '') + ' aria-label="' + DOWN[i].charAt(0) + DOWN[i].slice(1).toLowerCase() + '"><span>' + DOWS[i] + '</span></label>').join('');
@@ -1165,7 +1169,44 @@ async function uploadFaces(id, files, msgEl) {
 }
 
 /* ---------- manual punch ---------- */
-function renderManual() { $('manualCard').hidden = REMOTE || !isAdmin || !(C().manual || engine.state === 'error') || !students().length; }
+/* admin: type a time for anyone (yourself included); typed times are marked with ✎ in the log */
+const MAN_KEY = 'dartime-man-sid';
+let manType = '';
+const hmNow = () => { const n = nowPH(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
+function renderManual() {
+  const c = $('manualCard'); c.hidden = !isAdmin || !students().length; if (c.hidden) return;
+  const sel = $('manSel'), today = keyOf(nowPH());
+  if (!sel.dataset.init || !DB.students[sel.value]) { let v = ''; try { v = localStorage.getItem(MAN_KEY) || ''; } catch (e) {} if (DB.students[v]) { sel.value = v; sel.dataset.init = '1'; } else if (DB.students[sel.value]) sel.dataset.init = '1'; }
+  if (!$('manDate').value || $('manDate').value > today) $('manDate').value = today;
+  $('manDate').max = today;
+  if (!$('manTime').value) $('manTime').value = hmNow();
+  const s = DB.students[sel.value], d = (s && s.days[$('manDate').value]) || {};
+  if (!manType) manType = FIELDS.find(f => !d[f]) || 'out';
+  document.querySelectorAll('#manType button').forEach(b => { const on = b.dataset.m === manType; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
+  $('manCur').innerHTML = s ? '<span class="mc-h">' + ($('manDate').value === today ? 'Today' : esc(fdate(new Date($('manDate').value + 'T00:00:00')))) + '</span> ' + FIELDS.map(f => '<span class="mc' + (f === manType ? ' on' : '') + '">' + SLOTS[f][0] + ' <b>' + (d[f] ? f12(d[f]) + (d.man && d.man[f] ? ' ✎' : '') : '–') + '</b></span>').join('') : '';
+  const t = $('manTime').value, lbl = $('manBtn').lastChild;
+  lbl.textContent = 'Save ' + SLOTS[manType][0] + (t ? ' ' + f12(t) : '') + (s ? ' for ' + s.name.split(' ')[0] : '');
+}
+function saveManual(force) {
+  const s = DB.students[$('manSel').value], k = $('manDate').value, t = $('manTime').value, f = manType, today = keyOf(nowPH());
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !/^\d{2}:\d{2}$/.test(t) || !FIELDS.includes(f)) { toast('Pick a student, date, punch type and time', 'bad'); return; }
+  if (k > today || (k === today && t > hmNow())) { toast('That time has not happened yet', 'bad'); return; }
+  const d = s.days[k] || {}, i = FIELDS.indexOf(f), warn = [];
+  if (d[f] && d[f] !== t) warn.push(SLOTS[f][0] + ' is already ' + f12(d[f]) + '. It will be replaced.');
+  const before = FIELDS.slice(0, i).filter(x => d[x]).pop(), after = FIELDS.slice(i + 1).find(x => d[x]);
+  if (before && t < d[before]) warn.push('It is earlier than ' + SLOTS[before][0] + ' (' + f12(d[before]) + ').');
+  if (after && t > d[after]) warn.push('It is later than ' + SLOTS[after][0] + ' (' + f12(d[after]) + ').');
+  if (warn.length && !force) {
+    openModal('<h2>Save anyway?</h2><p class="lead"><b>' + esc(s.name) + '</b> · ' + SLOTS[f][0] + ' ' + f12(t) + '</p><ul class="warnlist">' + warn.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul><div class="row"><button class="btn btn-primary" id="mnYes" type="button">' + icon('i-check') + 'Save</button><button class="btn btn-quiet" id="mnNo" type="button">Cancel</button></div>');
+    $('mnNo').onclick = closeModal; $('mnYes').onclick = () => { closeModal(); saveManual(true); };
+    return;
+  }
+  d[f] = t; d.man = Object.assign({}, d.man || {}, {[f]:1}); if (d.note === undefined) d.note = ''; s.days[k] = d;
+  try { localStorage.setItem(MAN_KEY, s.id); } catch (e) {}
+  save(); renderBoard(); renderDerived();
+  toast(SLOTS[f][0] + ' ' + f12(t) + ' saved for ' + s.name, 'ok'); chime(true, f);
+  manType = FIELDS.find(x => !d[x]) || f; renderManual();
+}
 
 /* ---------- exports ---------- */
 const fileBase = s => 'DTR-' + (s.name || 'student').replace(/[^\w]+/g, '_') + '-' + view.y + '-' + pad(view.m+1);
@@ -1216,7 +1257,6 @@ function bindCfg(id, key, type, min) {
     if (type === 'num') { v = parseFloat(v); if (!isFinite(v) || v < min) return; }
     C()[key] = v; save();
     if (id === 'c-thr') $('thrVal').textContent = (+v).toFixed(2);
-    if (id === 'c-manual') renderManual();
     renderDerived();
   });
 }
@@ -1242,7 +1282,7 @@ async function init() {
   if (REMOTE) await loadKiosk(); else DB = load();
   renderClock();
   if (!REMOTE) openIDB().then(() => { if (tab === 'log') renderLog(); });
-  [['c-auto','auto','bool'],['c-blink','blink','bool'],['c-photos','photos','bool'],['c-manual','manual','bool'],['c-thr','thr','num',0.2],['c-gap','gap','num',0],['c-pause','pause','num',1],['c-req','required','num',1],['c-daily','daily','num',1],['c-floor','floor','text'],['c-cap','cap','text'],['c-lunch','lunch','num',0],['c-oh','oh','text'],['c-supName','supName','text'],['c-supTitle','supTitle','text']].forEach(a => bindCfg(a[0], a[1], a[2], a[3]));
+  [['c-auto','auto','bool'],['c-blink','blink','bool'],['c-photos','photos','bool'],['c-thr','thr','num',0.2],['c-gap','gap','num',0],['c-pause','pause','num',1],['c-req','required','num',1],['c-daily','daily','num',1],['c-floor','floor','text'],['c-cap','cap','text'],['c-lunch','lunch','num',0],['c-oh','oh','text'],['c-supName','supName','text'],['c-supTitle','supTitle','text']].forEach(a => bindCfg(a[0], a[1], a[2], a[3]));
   $('c-days').addEventListener('change', e => { const i = +e.target.dataset.wd, set = new Set(C().workDays); e.target.checked ? set.add(i) : set.delete(i); C().workDays = Array.from(set).sort(); save(); renderDerived(); });
 
   $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) goTab(b.dataset.tab); });
@@ -1282,7 +1322,12 @@ async function init() {
   rovingRadio($('modes'), '.mode', pickMode);
   renderModes();
   $('confirmBtn').onclick = () => { const id = $('confirmBtn').dataset.sid; $('confirmBtn').hidden = true; if (id) punchFor(id, false, cam.lastDesc); };
-  $('manBtn').onclick = () => { const id = $('manSel').value; if (id) punchFor(id, true); };
+  $('manBtn').onclick = () => saveManual(false);
+  $('manSel').onchange = () => { manType = ''; renderManual(); };
+  $('manDate').onchange = () => { manType = ''; renderManual(); };
+  $('manTime').oninput = renderManual;
+  $('manNow').onclick = () => { $('manTime').value = hmNow(); renderManual(); };
+  rovingRadio($('manType'), 'button', b => { manType = b.dataset.m; renderManual(); });
   $('learnBtn').onclick = learnFace;
   $('board').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b || !isAdmin) return; const p = b.dataset.rm.split('|'); removePunch(p[0], p[1], p[2]); });
 
